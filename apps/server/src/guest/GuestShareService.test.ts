@@ -510,7 +510,7 @@ it.effect("gives the guest a command's detail and output, but no file diffs", ()
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("keeps a Brain search's results from a guest who opens its row", () =>
+it.effect("keeps an old Brain search's results from a guest who opens its row", () =>
   Effect.gen(function* () {
     const { guestShares, credential } = yield* shareThread;
     const { token: session } = yield* guestShares.redeem({ credential, name: "Sam" });

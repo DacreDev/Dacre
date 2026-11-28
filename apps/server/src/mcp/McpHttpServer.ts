@@ -71,8 +71,6 @@ import { EnvironmentToolkit } from "./toolkits/environment/tools.ts";
 import * as EnvironmentHandlers from "./toolkits/environment/handlers.ts";
 import { ThemeToolkit } from "./toolkits/theme/tools.ts";
 import * as ThemeHandlers from "./toolkits/theme/handlers.ts";
-import { BrainToolkit } from "./toolkits/brain/tools.ts";
-import * as BrainHandlers from "./toolkits/brain/handlers.ts";
 import { CodeSymbolsToolkit } from "./toolkits/codeSymbols/tools.ts";
 import * as CodeSymbolsHandlers from "./toolkits/codeSymbols/handlers.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
@@ -1325,8 +1323,6 @@ const layerThemeToolkit = toolkitRegistration(ThemeToolkit, ThemeHandlers.layer)
   Layer.provide(ThreadCommandExecutor.layer),
 );
 
-const layerBrainToolkit = toolkitRegistration(BrainToolkit, BrainHandlers.layer);
-
 const layerCodeSymbolsToolkit = toolkitRegistration(CodeSymbolsToolkit, CodeSymbolsHandlers.layer);
 
 export const layerProjectRegistration = toolkitRegistration(ProjectToolkit, ProjectHandlers.layer);
@@ -1409,7 +1405,6 @@ export const layerTools = Layer.mergeAll(
   layerFeedbackToolkit,
   layerEnvironmentToolkit,
   layerThemeToolkit,
-  layerBrainToolkit,
   layerCodeSymbolsToolkit,
   layerPreviewControlsRegistration,
   layerWorktreeToolkitRegistration,

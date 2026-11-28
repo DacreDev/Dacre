@@ -57,8 +57,6 @@ export type DacreMcpToolSummaryAction =
   | "environment-update"
   | "theme-read"
   | "theme-set"
-  | "brain-search"
-  | "brain-remember"
   | "code-symbols"
   | "attachment-prepare"
   | "attachment-discard"
@@ -437,8 +435,6 @@ const DA_MCP_TOOLS: Readonly<Record<string, DacreMcpToolDefinition>> = {
   ),
   dacre_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   dacre_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
-  brain_search: tool(["Search", "Searching", "Searched", "Brain"], "brain-search"),
-  brain_remember: tool(["Save", "Saving", "Saved", "to Brain"], "brain-remember"),
   code_symbols: tool(["Search", "Searching", "Searched", "code symbols"], "code-symbols"),
   dacre_thread_launch: tool(
     ["Launch", "Launching", "Launched", "a project thread"],

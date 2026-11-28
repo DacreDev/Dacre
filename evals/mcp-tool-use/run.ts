@@ -78,7 +78,6 @@ import {
   CHILD_PULL_REQUEST_REPORT_NEXT,
   PullRequestsToolkit,
 } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
-import { BrainToolkit } from "../../apps/server/src/mcp/toolkits/brain/tools.ts";
 import { CodeSymbolsToolkit } from "../../apps/server/src/mcp/toolkits/codeSymbols/tools.ts";
 import { ThemeToolkit } from "../../apps/server/src/mcp/toolkits/theme/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
@@ -504,7 +503,6 @@ const dacreSourceTools: ReadonlyArray<Tool.Any> = [
   ProjectToolkit,
   EnvironmentToolkit,
   ThemeToolkit,
-  BrainToolkit,
   CodeSymbolsToolkit,
   FeedbackToolkit,
   PreviewControlsToolkit,

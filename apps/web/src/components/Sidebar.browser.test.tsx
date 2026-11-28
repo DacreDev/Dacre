@@ -145,7 +145,7 @@ describe("sidebar header new thread", () => {
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
-      boringSidebarEnabled: scenario.mode === "boring",
+      sidebarProjectFolders: scenario.mode === "boring",
     });
     const projects = [project("active"), project("idle")].slice(0, scenario.count);
     const currentProjectRef = {
@@ -190,7 +190,7 @@ describe("sidebar project folder new thread", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, boringSidebarEnabled: true });
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarProjectFolders: true });
     const primary = EnvironmentId.make("local");
     const dev1 = EnvironmentId.make("dev1");
     const repositoryIdentity = {

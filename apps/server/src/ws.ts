@@ -137,7 +137,6 @@ import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as FeedbackStore from "./feedback/FeedbackStore.ts";
-import * as Brain from "./brain/Brain.ts";
 import * as CodeSymbols from "./codeSymbols/CodeSymbols.ts";
 import * as GuestShareService from "./guest/GuestShareService.ts";
 import {
@@ -1415,7 +1414,6 @@ export const layerWsRpc = (
         new WorkflowRequestError({ message: error.message });
       const secretRequests = yield* SecretRequests.SecretRequests;
       const feedbackStore = yield* FeedbackStore.FeedbackStore;
-      const brain = yield* Brain.Brain;
       const codeSymbols = yield* CodeSymbols.CodeSymbols;
       const guestShares = yield* GuestShareService.GuestShareService;
       const pullRequests = yield* PullRequestService.PullRequestService;
@@ -2360,11 +2358,6 @@ export const layerWsRpc = (
           Effect.annotateCurrentSpan({ "scheduled_task.id": input.id }).pipe(
             Effect.andThen(scheduledTasks.rotateWebhookToken(input)),
           ),
-        [WS_METHODS.brainSubscribe]: (input) => brain.subscribeList(input),
-        [WS_METHODS.brainSave]: (input) => brain.save(input),
-        [WS_METHODS.brainSetEnabled]: (input) => brain.setEnabled(input),
-        [WS_METHODS.brainSetPinned]: (input) => brain.setPinned(input),
-        [WS_METHODS.brainRemove]: (input) => brain.remove(input),
         [WS_METHODS.codeSymbolsSearch]: (input) => codeSymbols.search(input),
         [WS_METHODS.codeSymbolsStatus]: (input) => codeSymbols.status(input),
         [WS_METHODS.codeSymbolsRebuild]: (input) => codeSymbols.rebuild(input),
@@ -3764,7 +3757,6 @@ export const layer = Layer.unwrap(
     const issues = yield* IssueService.IssueService;
     const threadIssues = yield* ThreadIssueService.ThreadIssueService;
     const issueTrackers = yield* IssueTrackerConnections.IssueTrackerConnections;
-    const brain = yield* Brain.Brain;
     const codeSymbols = yield* CodeSymbols.CodeSymbols;
     const reviewGuides = yield* PullRequestReviewGuideService.PullRequestReviewGuideService;
     const peerLinks = yield* PeerLinks.PeerLinks;
@@ -3842,8 +3834,6 @@ export const layer = Layer.unwrap(
               Layer.provide(
                 Layer.succeed(IssueTrackerConnections.IssueTrackerConnections, issueTrackers),
               ),
-              // A per-socket layer would have its own change stream, missing what agents add.
-              Layer.provide(Layer.succeed(Brain.Brain, brain)),
               // One index per server, so a pass started from any socket or agent is shared.
               Layer.provide(Layer.succeed(CodeSymbols.CodeSymbols, codeSymbols)),
               Layer.provide(OtlpEndpointCheck.layer),

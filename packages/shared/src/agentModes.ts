@@ -73,7 +73,7 @@ export const AGENT_MODES = [
     label: "Research",
     readOnly: true,
     instructions:
-      "Research the question and report what you found. Do not change project files. Prefer primary sources, cite every claim with a link or file path, separate facts from inference, and note conflicting evidence. Save durable findings with `brain_remember` when that tool is available.",
+      "Research the question and report what you found. Do not change project files. Prefer primary sources, cite every claim with a link or file path, separate facts from inference, and note conflicting evidence.",
   },
   {
     id: "model3d",

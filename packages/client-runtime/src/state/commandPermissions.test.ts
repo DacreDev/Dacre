@@ -258,10 +258,6 @@ describe("command permissions", () => {
 
   it.effect.each([
     WS_METHODS.scheduledTasksDelete,
-    WS_METHODS.brainSave,
-    WS_METHODS.brainSetEnabled,
-    WS_METHODS.brainSetPinned,
-    WS_METHODS.brainRemove,
     ORCHESTRATION_V2_WS_METHODS.stopWorkflow,
     ORCHESTRATION_V2_WS_METHODS.revertTurnDiffFiles,
     WS_METHODS.workflowsAnswer,

@@ -37,7 +37,6 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as EffectAcpErrors from "effect-acp/errors";
 
-import * as Brain from "../brain/Brain.ts";
 import * as ServerConfig from "../config.ts";
 import {
   CLAUDE_PROVIDER,
@@ -392,7 +391,6 @@ export class ProviderTurnStartServiceV2 extends Context.Service<
 export const layer: Layer.Layer<
   ProviderTurnStartServiceV2,
   never,
-  | Brain.Brain
   | EventSink.EventSinkV2
   | ContextHandoffService.ContextHandoffServiceV2
   | IdAllocator.IdAllocatorV2
@@ -414,7 +412,6 @@ export const layer: Layer.Layer<
 > = Layer.effect(
   ProviderTurnStartServiceV2,
   Effect.gen(function* () {
-    const brain = yield* Brain.Brain;
     const eventSink = yield* EventSink.EventSinkV2;
     const contextHandoffService = yield* ContextHandoffService.ContextHandoffServiceV2;
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -1328,15 +1325,11 @@ export const layer: Layer.Layer<
         session.driver === "claudeAgent" ||
         session.providerSession.capabilities.turns.supportsNativeGoals === true;
       const goalCommand = goalDriver && parseGoalCommand(providerMessage) !== null;
-      const brainContext =
-        slashCommand || isProviderCommand(providerMessage) || messageText.trim() === ""
-          ? ""
-          : yield* Brain.forProvider(brain, projection.thread.projectId);
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
       const requestedText =
         run.outputSchema === undefined || goalCommand || isProviderCommand(providerMessage)
-          ? `${messageText}${brainContext}`
-          : `${messageText}${brainContext}\n\n${outputInstructions(run.outputSchema)}`;
+          ? messageText
+          : `${messageText}\n\n${outputInstructions(run.outputSchema)}`;
       // Resent each turn, so it survives compaction and mode switches with no delivery tracking.
       const userText =
         projection.thread.agentMode === undefined ||

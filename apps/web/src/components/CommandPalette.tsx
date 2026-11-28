@@ -63,7 +63,6 @@ import type { EnvironmentProject } from "@dacre/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
-  BrainIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
   CheckIcon,
@@ -2052,18 +2051,6 @@ function OpenCommandPaletteDialog(props: {
     shortcutCommand: "usage.open",
     run: async () => {
       await navigate({ to: "/usage" });
-    },
-  });
-
-  actionItems.push({
-    kind: "action",
-    value: "action:brain",
-    searchTerms: ["brain", "memory", "remember", "notes", "conventions", "decisions", "knowledge"],
-    title: gt("Open Brain"),
-    icon: <BrainIcon className={ITEM_ICON_CLASS} />,
-    shortcutCommand: "brain.open",
-    run: async () => {
-      await navigate({ to: "/brain" });
     },
   });
 

@@ -60,7 +60,6 @@ import { speechHttpApiLayer } from "./speech/http.ts";
 import { speechStreamRouteLayer } from "./speech/stream.ts";
 import * as PullRequestProviderRegistry from "./pullRequest/PullRequestProviderRegistry.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
-import * as Brain from "./brain/Brain.ts";
 import * as CodeSymbols from "./codeSymbols/CodeSymbols.ts";
 import * as IssueService from "./issue/IssueService.ts";
 import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
@@ -947,8 +946,6 @@ const layerMakeRoutes = Layer.mergeAll(
   Layer.provide(layerPullRequestService),
   Layer.provide(layerThreadIssueService),
   Layer.provide(layerIssueService),
-  // The same instance the turn starter reads, by layer memoization: /mcp writes reach WebSockets.
-  Layer.provide(Brain.layer),
   // One symbol index for clients (WebSocket) and agents (/mcp), so they share its passes.
   Layer.provide(CodeSymbols.layer),
   // The same activity instance RunExecutionService reports to, by layer memoization.

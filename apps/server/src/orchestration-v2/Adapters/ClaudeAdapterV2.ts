@@ -2949,7 +2949,6 @@ export const CLAUDE_READ_ONLY_DA_MCP_ALLOWED_TOOLS: ReadonlyArray<string> = [
   "mcp__dacre__dacre_environment_read",
   "mcp__dacre__dacre_environment_links",
   "mcp__dacre__dacre_theme_read",
-  "mcp__dacre__brain_search",
   "mcp__dacre__html_preview",
   "mcp__dacre__html_render",
   "mcp__dacre__send_to_user",

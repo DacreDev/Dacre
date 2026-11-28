@@ -53,7 +53,6 @@ import {
 } from "../panelAnimations";
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
-import { AppRail } from "./AppRail";
 import ThreadSidebar from "./Sidebar";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import { resolveThreadRouteTarget } from "../threadRoutes";
@@ -97,8 +96,6 @@ import { CLOSED_SIDEBAR_CONTROLS_SURFACE_CLASS } from "../workspaceTitlebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
-// Keep in step with --app-rail-width in index.css.
-const APP_RAIL_WIDTH = 44;
 const MACOS_TRAFFIC_LIGHTS_LEFT_INSET = "var(--desktop-window-controls-inset, 90px)";
 
 function subscribeToViewportWidth(onChange: () => void): () => void {
@@ -612,11 +609,7 @@ export function AppSidebarLayout({
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
   const [brandWidth, setBrandWidth] = useState(0);
   const sidebarMinimumWidth = resolveThreadSidebarMinimumWidth(brandWidth);
-  const railWidth = showSidebar ? APP_RAIL_WIDTH : 0;
-  const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(
-    viewportWidth - railWidth,
-    sidebarMinimumWidth,
-  );
+  const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth, sidebarMinimumWidth);
   const resetSidebarWidth = () => {
     try {
       removeLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY);
@@ -658,12 +651,7 @@ export function AppSidebarLayout({
     hideWindowControlsWhenSidebarCollapsed;
   const windowControlsInsetStyle = (
     isMacosDesktop && !isWindowFullscreen && !windowControlsHidden
-      ? {
-          // The shell's fixed controls measure from the rail's edge; the lights from the window's.
-          "--workspace-controls-left": showSidebar
-            ? `calc(${MACOS_TRAFFIC_LIGHTS_LEFT_INSET} - var(--app-rail-width, 0px))`
-            : MACOS_TRAFFIC_LIGHTS_LEFT_INSET,
-        }
+      ? { "--workspace-controls-left": MACOS_TRAFFIC_LIGHTS_LEFT_INSET }
       : {}
   ) as CSSProperties;
   // A fullscreen window has square corners, so the pane keeps its own radius.
@@ -709,9 +697,7 @@ export function AppSidebarLayout({
           store={sidebarOpenStore}
           style={sidebarProviderStyle}
         >
-          {showSidebar ? <AppRail /> : null}
-          {/* A containing block, so the shell's fixed chrome measures from the rail's edge. Paint
-              containment clips a collapsed sidebar there, so it never shows through the rail. */}
+          {/* Paint containment clips the sidebar while it collapses. */}
           <div className="relative flex min-h-0 min-w-0 flex-1 [contain:layout_paint] motion-safe:animate-surface-in">
             {showSidebar ? (
               <>
@@ -733,7 +719,7 @@ export function AppSidebarLayout({
                     minWidth: sidebarMinimumWidth,
                     shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>
                       nextWidth <= currentWidth ||
-                      wrapper.clientWidth - railWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
+                      wrapper.clientWidth - nextWidth >= THREAD_MAIN_CONTENT_MIN_WIDTH,
                     storageKey: THREAD_SIDEBAR_WIDTH_STORAGE_KEY,
                     onResize: setSidebarWidth,
                   }}

@@ -4045,8 +4045,11 @@ export default function ChatView(props: ChatViewProps) {
               }
             >
               {isDraftHeroState ? (
-                // A short split pane has no room above the composer.
-                <div className="chat-composer-lane flex min-h-0 w-full flex-1 items-center overflow-hidden py-4 [@container_draft-hero_(max-height:440px)]:hidden">
+                <div aria-hidden className="hidden min-h-0 sm:block sm:flex-1" />
+              ) : null}
+              {isDraftHeroState ? (
+                // Phones keep the composer docked; wider panes center it a little above the middle.
+                <div className="chat-composer-lane flex min-h-0 w-full flex-1 items-center py-4 sm:flex-none sm:pt-0 sm:pb-2.5">
                   <div
                     className="pointer-events-auto mx-auto flex max-h-full min-h-0 w-full max-w-(--chat-content-max-width) flex-col items-center gap-1.5"
                     style={
@@ -4379,6 +4382,9 @@ export default function ChatView(props: ChatViewProps) {
                   </div>
                 </div>
               </div>
+              {isDraftHeroState ? (
+                <div aria-hidden className="hidden min-h-0 sm:block sm:flex-[1.35]" />
+              ) : null}
             </div>
 
             {canOperatePreview && activeThreadRef && activeEnvironmentServerBrowser && !embedded ? (

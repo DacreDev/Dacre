@@ -245,6 +245,7 @@ const migrationEntries = [
   [108, "AgentFeedback", Migration0108],
   [109, "IssueTrackerAccounts", Migration0109],
   [110, "Workflows", Migration0110],
+  // brain_entries is no longer used (Brain was removed); kept so existing databases keep their order.
   [111, "BrainEntries", Migration0111],
   [112, "CodeSymbols", Migration0112],
   [113, "SupersededRunAttemptIndex", Migration0113],

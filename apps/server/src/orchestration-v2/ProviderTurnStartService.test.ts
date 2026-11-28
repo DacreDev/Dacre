@@ -4,10 +4,9 @@ import {
 } from "@dacre/shared/assistantCitations";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { it as effectIt } from "@effect/vitest";
 import {
-  BrainStorageError,
   CheckpointScopeId,
   CommandId,
   ContextHandoffId,
@@ -48,7 +47,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as Brain from "../brain/Brain.ts";
 import * as ServerConfig from "../config.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
@@ -178,7 +176,6 @@ function startWithMissingWorktree(
   const layer = ProviderTurnStart.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(Brain.Brain)({ pinnedContext: () => Effect.succeed("") }),
         Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
           runForThread: () => Effect.succeed({ status: "no-script" }),
         }),
@@ -486,7 +483,6 @@ it.each([
 
 function makeLocalCommandHarness(input: {
   readonly text: string;
-  readonly brainContext?: ReturnType<Brain.Brain["Service"]["pinnedContext"]>;
   readonly agentMode?: string;
   readonly manualContinuation?: boolean;
   readonly nativeResumeUnsupported?: boolean;
@@ -1365,14 +1361,10 @@ function makeLocalCommandHarness(input: {
       projection.runs.find((candidate) => candidate.id === id),
     ),
   );
-  const pinnedContext = vi.fn<Brain.Brain["Service"]["pinnedContext"]>(
-    () => input.brainContext ?? Effect.succeed(""),
-  );
   const recreatedBeforeDispatch = { pending: input.recreatedBeforeDispatch === true };
   const layer = ProviderTurnStart.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(Brain.Brain)({ pinnedContext }),
         Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({
           prepareProviderHandoff,
         }),
@@ -1466,7 +1458,6 @@ function makeLocalCommandHarness(input: {
   );
   return {
     layer,
-    pinnedContext,
     interruptRun,
     getThreadRecords,
     getTurnStartContext,
@@ -2497,52 +2488,6 @@ effectIt.effect("sends new steering text when restarting a manual continuation",
   }),
 );
 
-describe("pinned Brain entries", () => {
-  const brainTurn = (
-    text: string,
-    brainContext: ReturnType<Brain.Brain["Service"]["pinnedContext"]>,
-  ) =>
-    makeLocalCommandHarness({
-      text,
-      manualContinuation: true,
-      steeringRestart: true,
-      nativeResumeUnsupported: true,
-      sideChat: { contextRun: "delivered" },
-      brainContext,
-    });
-  const block = "\n\n<dacre_brain>\nUse pnpm.\n</dacre_brain>";
-
-  effectIt.effect("follow the user's words in the turn's text", () =>
-    Effect.gen(function* () {
-      const harness = brainTurn("Fix the build", Effect.succeed(block));
-      yield* harness.start;
-      expect(harness.pinnedContext).toHaveBeenCalledOnce();
-      expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe(`Fix the build${block}`);
-    }),
-  );
-
-  effectIt.effect.each(["/compact", "/goal ship the release", "/review", "   "])(
-    "stay out of the command or empty turn %j",
-    (text) =>
-      Effect.gen(function* () {
-        const harness = brainTurn(text, Effect.succeed(block));
-        yield* harness.start.pipe(Effect.exit);
-        expect(harness.pinnedContext).not.toHaveBeenCalled();
-        for (const [turn] of harness.startTurn.mock.calls) {
-          expect(turn.message.text).not.toContain("dacre_brain");
-        }
-      }),
-  );
-
-  effectIt.effect("that cannot be read leave the turn to start without them", () =>
-    Effect.gen(function* () {
-      const harness = brainTurn("Fix the build", Effect.fail(new BrainStorageError({})));
-      yield* harness.start;
-      expect(harness.pinnedContext).toHaveBeenCalledOnce();
-      expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe("Fix the build");
-    }),
-  );
-});
 effectIt.effect.each([
   { agentMode: "ask", text: "Why is it slow?", contains: "<dacre_mode>\nAnswer the user's" },
   { agentMode: "debug", text: "Fix it", contains: "<dacre_mode>\nFind the root cause" },

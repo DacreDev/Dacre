@@ -2,6 +2,18 @@
 
 Notable changes to Dacre. Versions follow [Semantic Versioning](https://semver.org/) once releases start.
 
+## 0.0.4
+
+### Changed
+
+- A quieter layout. The app rail is gone: Settings, Home, pull requests, issues and Usage sit at the bottom of the sidebar, under a **New thread** row at the top.
+- Threads are grouped under their projects by default. Turn it off in **Settings → General → Group threads by project**.
+- A new thread opens with the composer in the middle of the window and a project picker above it. Thread details appear once the first turn starts.
+
+### Removed
+
+- Brain and Mission Control. Existing Brain notes stay in the database but are no longer shown or given to agents.
+
 ## 0.0.3
 
 ### Added

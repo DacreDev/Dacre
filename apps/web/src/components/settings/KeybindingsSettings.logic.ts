@@ -537,7 +537,6 @@ const COMMAND_LABELS: Partial<Record<string, string>> = {
   "layout.moveWorkspaceUp": msg("Move workspace up"),
   "layout.overview": msg("Overview", { $context: "shortcut, shows every workspace at once" }),
   "usage.open": msg("Open usage"),
-  "brain.open": msg("Open Brain"),
   "usage.cost": msg("Show usage by cost"),
   "usage.tokens": msg("Show usage by tokens"),
   "usage.limits": msg("Show usage limits"),

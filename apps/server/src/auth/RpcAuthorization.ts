@@ -133,7 +133,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverSignalProcess]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverReportClientActivity]: AuthOrchestrationReadScope,
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
-  [WS_METHODS.brainSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.codeSymbolsSearch]: AuthFilesystemReadScope,
   [WS_METHODS.codeSymbolsStatus]: AuthFilesystemReadScope,
   [WS_METHODS.workflowsSubscribe]: AuthOrchestrationReadScope,

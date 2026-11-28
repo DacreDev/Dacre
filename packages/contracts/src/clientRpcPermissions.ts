@@ -90,11 +90,6 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.scheduledTasksDelete]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRunNow]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
-  // Pinned Brain entries reach every future agent turn, as a message to a thread does.
-  [WS_METHODS.brainSave]: AuthOrchestrationOperateScope,
-  [WS_METHODS.brainSetEnabled]: AuthOrchestrationOperateScope,
-  [WS_METHODS.brainSetPinned]: AuthOrchestrationOperateScope,
-  [WS_METHODS.brainRemove]: AuthOrchestrationOperateScope,
   // Rebuilding the symbol index reads every source file again, as a search does.
   [WS_METHODS.codeSymbolsRebuild]: AuthFilesystemReadScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,

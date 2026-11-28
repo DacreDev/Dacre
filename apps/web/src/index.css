@@ -3086,13 +3086,6 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   }
 }
 
-/* The app rail, present from md up; the shell's fixed chrome starts at its edge. */
-@media (width >= 48rem) {
-  [data-slot="sidebar-wrapper"]:has(> [data-app-rail]) {
-    --app-rail-width: 2.75rem;
-  }
-}
-
 /* Settings > Appearance: density scales every Tailwind spacing step at once. */
 :root[data-density="compact"] {
   --spacing: 0.21875rem;

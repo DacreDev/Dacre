@@ -109,6 +109,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "./settingsLayout";
+import { ProjectFoldersSettingsRow } from "./ProjectFoldersSettingsRow";
 import { useSearchableSetting } from "./settingsSearch";
 import { nativeLanguageName, SYSTEM_LANGUAGE } from "@dacre/client-runtime/locales";
 import { SUPPORTED_LOCALES } from "../../i18n/locales";
@@ -916,6 +917,7 @@ export function GeneralSettingsPanel() {
       </SettingsSection>
 
       <SettingsSection id="sidebar" title={gt("Sidebar")}>
+        <ProjectFoldersSettingsRow />
         <SettingsRow
           {...setting("project-grouping")}
           description={<T>Combine matching repositories across environments.</T>}
@@ -1001,7 +1003,7 @@ export function GeneralSettingsPanel() {
           description={
             <T>
               Fold working and monitoring threads into a Working section. They return to the top of
-              the inbox when they need you. The boring sidebar in Labs has no Working section.
+              the inbox when they need you. Threads grouped by project have no Working section.
             </T>
           }
           resetAction={

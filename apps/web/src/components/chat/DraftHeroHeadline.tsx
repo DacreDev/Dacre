@@ -5,6 +5,7 @@ import { scopedProjectKey, scopeProjectRef } from "@dacre/client-runtime/environ
 import { isScratchProject } from "@dacre/client-runtime/state/projects";
 import { useGT, useMessages } from "gt-react";
 import {
+  ChevronDownIcon,
   FolderPlusIcon,
   FoldersIcon,
   MessageSquareDashedIcon,
@@ -12,7 +13,13 @@ import {
   PinOffIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { type ComponentProps, type KeyboardEventHandler, type ReactNode, useRef } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEventHandler,
+  type ReactNode,
+  useRef,
+  useState,
+} from "react";
 
 import { openCommandPalette } from "~/commandPaletteBus";
 import { shortcutLabelForCommand } from "~/keybindings";
@@ -36,6 +43,7 @@ import { useSortedProjectGroups } from "../CommandPaletteLookups";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { DraftProjectName } from "./DraftProjectName";
 import { TriageDraftHero } from "./TriageDraftHero";
@@ -289,6 +297,7 @@ export function DraftHeroHeadline({
 }: DraftHeroHeadlineProps) {
   const gt = useGT();
   const model = useProjectPickerModel(activeProjectRef, draftId);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const { projects, environments, activeProjectKey, scratchTargetEnvironmentId } = model;
   // A boolean, so typing in a draft does not re-render the hero.
   const isTriageDraftPrompt = useComposerDraftStore((store) =>
@@ -370,29 +379,76 @@ export function DraftHeroHeadline({
     );
   }
 
+  const chipLabel = isScratchDraft
+    ? gt("No project")
+    : hasResolvedProject
+      ? activeProjectTitle
+      : model.canChooseProject
+        ? gt("Choose a project")
+        : gt("Add a project");
+  // The picker closes before an action opens the palette over it.
+  const closingModel = {
+    ...model,
+    openAddProject: () => {
+      setPickerOpen(false);
+      model.openAddProject();
+    },
+  };
+
   return (
-    <div className="mx-auto flex max-h-full min-h-0 w-full max-w-110 flex-col">
+    <div className="mx-auto flex w-full max-w-110 flex-col items-center">
       <h1 className="sr-only">{headingLabel}</h1>
-      <div
-        role="list"
-        aria-label={gt("Projects")}
-        className="flex min-h-0 flex-col gap-0.5 overflow-y-auto"
-      >
-        <ProjectPickerRows
-          model={model}
-          groupLabels
-          selectedProjectKey={isScratchDraft ? null : activeProjectKey}
-          scratchSelected={isScratchDraft}
-          onChooseEntry={chooseEntry}
-          onAllProjects={() =>
-            openCommandPalette({
-              open: "new-thread-in",
-              onSelectProject: (project) => selectProject(project),
-            })
+      <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="ghost-muted"
+              size="sm"
+              aria-label={gt("Project: {project}", { project: chipLabel })}
+            />
           }
-          onNoProject={() => void startScratch()}
-        />
-      </div>
+        >
+          {activeProject && !isScratchDraft ? (
+            <ProjectFavicon project={activeProject} className="size-4 shrink-0" />
+          ) : isScratchDraft ? (
+            <MessageSquareDashedIcon />
+          ) : (
+            <FoldersIcon />
+          )}
+          <span className="min-w-0 truncate">{chipLabel}</span>
+          <ChevronDownIcon />
+        </PopoverTrigger>
+        <PopoverPopup width="lg" padding="compact">
+          <div
+            role="list"
+            aria-label={gt("Projects")}
+            className="flex max-h-[min(26rem,60vh)] min-h-0 flex-col gap-0.5 overflow-y-auto"
+          >
+            <ProjectPickerRows
+              model={closingModel}
+              groupLabels
+              concise
+              selectedProjectKey={isScratchDraft ? null : activeProjectKey}
+              scratchSelected={isScratchDraft}
+              onChooseEntry={(entry) => {
+                setPickerOpen(false);
+                chooseEntry(entry);
+              }}
+              onAllProjects={() => {
+                setPickerOpen(false);
+                openCommandPalette({
+                  open: "new-thread-in",
+                  onSelectProject: (project) => selectProject(project),
+                });
+              }}
+              onNoProject={() => {
+                setPickerOpen(false);
+                void startScratch();
+              }}
+            />
+          </div>
+        </PopoverPopup>
+      </Popover>
     </div>
   );
 }

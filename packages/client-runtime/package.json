@@ -399,10 +399,6 @@
       "types": "./src/state/issueTrackers.ts",
       "default": "./src/state/issueTrackers.ts"
     },
-    "./state/brain": {
-      "types": "./src/state/brain.ts",
-      "default": "./src/state/brain.ts"
-    },
     "./state/code-symbols": {
       "types": "./src/state/codeSymbols.ts",
       "default": "./src/state/codeSymbols.ts"

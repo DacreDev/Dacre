@@ -21,7 +21,6 @@ import {
   TurnItemId,
 } from "@dacre/contracts";
 import { chatMarkdownImageSources } from "@dacre/shared/markdownPipeline";
-import { resolveDacreMcpToolId } from "@dacre/shared/dacreMcpToolPresentation";
 import { htmlRenderFromToolItem } from "@dacre/shared/toolOutput";
 import { projectTurnItemForDetail, threadStreamEventItem } from "@dacre/shared/wireProjection";
 import * as Context from "effect/Context";
@@ -678,8 +677,8 @@ const make = Effect.gen(function* () {
 
   const item = Effect.fn("GuestShareService.item")(function* (session: string, itemId: string) {
     const { item } = yield* threadItem(session, itemId);
-    // Its result is the owner's saved memory, which sharing a thread does not share.
-    if (item.type === "dynamic_tool" && resolveDacreMcpToolId(item.toolName) === "brain_search") {
+    // Brain is gone, but old threads keep its search results: the owner's notes, not shared with a thread.
+    if (item.type === "dynamic_tool" && item.toolName?.endsWith("brain_search") === true) {
       return yield* unavailable;
     }
     return { item: projectTurnItemForDetail(withoutFileText(item)) };

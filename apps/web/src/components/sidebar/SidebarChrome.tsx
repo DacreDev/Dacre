@@ -1,4 +1,10 @@
-import { ArrowLeftIcon, ChartNoAxesColumnIcon, SettingsIcon, WorkflowIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ChartNoAxesColumnIcon,
+  HouseIcon,
+  SettingsIcon,
+  WorkflowIcon,
+} from "lucide-react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -213,6 +219,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     closeMobileSidebar();
     void navigate({ to: "/settings", search: { pane: undefined } });
   };
+  const handleHomeClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/home" });
+  };
 
   const handleUsageClick = () => {
     if (isMobile) {
@@ -239,13 +249,17 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             </SidebarMenuButton>
           </SidebarMenuItem>
         ) : (
-          // Phones only: from md up these places live on the app rail.
-          <SidebarMenuItem className="shrink-0 md:hidden">
+          <SidebarMenuItem className="shrink-0">
             <div className="flex gap-1">
               <SidebarUtilityItem
                 icon={<SettingsIcon className="size-4" />}
                 label={gt("Settings")}
                 onClick={handleSettingsClick}
+              />
+              <SidebarUtilityItem
+                icon={<HouseIcon className="size-4" />}
+                label={gt("Home")}
+                onClick={handleHomeClick}
               />
               {pullRequestsSupported ? (
                 <SidebarUtilityItem

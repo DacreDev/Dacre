@@ -469,19 +469,6 @@ import {
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
-  BrainCredentialError,
-  BrainEntry,
-  BrainEntryNotFoundError,
-  BrainLimitError,
-  BrainListInput,
-  BrainListResult,
-  BrainRemoveInput,
-  BrainSaveInput,
-  BrainSetEnabledInput,
-  BrainSetPinnedInput,
-  BrainStorageError,
-} from "./brain.ts";
-import {
   CodeSymbolIndexStatus,
   CodeSymbolProjectInput,
   CodeSymbolProjectNotFoundError,
@@ -694,12 +681,6 @@ export const WS_METHODS = {
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
-
-  brainSubscribe: "brain.subscribe",
-  brainSave: "brain.save",
-  brainSetEnabled: "brain.setEnabled",
-  brainSetPinned: "brain.setPinned",
-  brainRemove: "brain.remove",
 
   codeSymbolsSearch: "codeSymbols.search",
   codeSymbolsStatus: "codeSymbols.status",
@@ -2516,46 +2497,6 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
   },
 );
 
-const BrainRpcError = Schema.Union([
-  BrainCredentialError,
-  BrainLimitError,
-  BrainEntryNotFoundError,
-  BrainStorageError,
-  EnvironmentAuthorizationError,
-]);
-
-/** The list now, then again after every change, an agent's included. */
-const WsBrainSubscribeRpc = Rpc.make(WS_METHODS.brainSubscribe, {
-  payload: BrainListInput,
-  success: BrainListResult,
-  error: BrainRpcError,
-  stream: true,
-});
-
-const WsBrainSaveRpc = Rpc.make(WS_METHODS.brainSave, {
-  payload: BrainSaveInput,
-  success: BrainEntry,
-  error: BrainRpcError,
-});
-
-const WsBrainSetEnabledRpc = Rpc.make(WS_METHODS.brainSetEnabled, {
-  payload: BrainSetEnabledInput,
-  success: BrainEntry,
-  error: BrainRpcError,
-});
-
-const WsBrainSetPinnedRpc = Rpc.make(WS_METHODS.brainSetPinned, {
-  payload: BrainSetPinnedInput,
-  success: BrainEntry,
-  error: BrainRpcError,
-});
-
-const WsBrainRemoveRpc = Rpc.make(WS_METHODS.brainRemove, {
-  payload: BrainRemoveInput,
-  success: Schema.Void,
-  error: BrainRpcError,
-});
-
 const CodeSymbolRpcError = Schema.Union([
   CodeSymbolProjectNotFoundError,
   CodeSymbolStorageError,
@@ -2651,11 +2592,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsIssueTrackersListRpc,
   WsIssueTrackersConnectRpc,
   WsIssueTrackersBindProjectRpc,
-  WsBrainSubscribeRpc,
-  WsBrainSaveRpc,
-  WsBrainSetEnabledRpc,
-  WsBrainSetPinnedRpc,
-  WsBrainRemoveRpc,
   WsCodeSymbolsSearchRpc,
   WsCodeSymbolsStatusRpc,
   WsCodeSymbolsRebuildRpc,

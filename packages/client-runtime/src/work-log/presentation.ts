@@ -759,7 +759,6 @@ function summaryActionPriority(action: ToolGroupAction | DacreMcpToolSummaryActi
     case "project-clone":
     case "environment-update":
     case "theme-set":
-    case "brain-remember":
     case "attachment-prepare":
     case "attachment-discard":
     case "attachment-send":

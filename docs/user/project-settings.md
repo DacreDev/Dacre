@@ -45,7 +45,7 @@ Projects → Repositories**; see [Projects with several repositories](multi-repo
 ## Pin and archive projects
 
 Pinned projects come first in the project pickers: the project picker on a new thread, the
-new-thread list, the command palette, and the sidebar project filter. In the boring sidebar, pinned projects get the top
+new-thread list, the command palette, and the sidebar project filter. When threads are grouped by project, pinned projects get the top
 folders, even with no active threads. Pin or unpin a project from its row in any of those lists,
 or press the thread pin shortcut (`mod+shift+p` by default) on the highlighted row. **Pin
 project** in the command palette and **Settings → Projects** work too. A list keeps its order

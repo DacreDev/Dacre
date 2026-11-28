@@ -1187,40 +1187,6 @@ export function summarizeDacreToolCalls(
           );
       break;
     }
-    case "brain-search": {
-      const count = selected.length;
-      label = done
-        ? resolve(
-            msg(
-              "{count, plural, one {Searched Brain {count} time} other {Searched Brain {count} times}}",
-              { count },
-            ),
-          )
-        : resolve(
-            msg(
-              "{count, plural, one {Tried to search Brain {count} time} other {Tried to search Brain {count} times}}",
-              { count },
-            ),
-          );
-      break;
-    }
-    case "brain-remember": {
-      const count = selected.length;
-      label = done
-        ? resolve(
-            msg(
-              "{count, plural, one {Saved {count} note to Brain} other {Saved {count} notes to Brain}}",
-              { count },
-            ),
-          )
-        : resolve(
-            msg(
-              "{count, plural, one {Tried to save {count} note to Brain} other {Tried to save {count} notes to Brain}}",
-              { count },
-            ),
-          );
-      break;
-    }
     case "code-symbols": {
       const count = selected.length;
       label = done
