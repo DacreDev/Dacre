@@ -2,7 +2,7 @@
 
 Notable changes to Dacre. Versions follow [Semantic Versioning](https://semver.org/) once releases start.
 
-## Unreleased
+## 0.0.3
 
 ### Added
 
