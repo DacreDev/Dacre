@@ -259,8 +259,8 @@ function reviewRecord(
   for (const [name, value] of reviewAttributes(rawAttributes)) {
     attributes[name] = unescapeAttribute(value);
   }
-  const filePath = attributes.filePath?.trim();
-  const sectionId = attributes.sectionId?.trim();
+  const filePath = attributes.filePath;
+  const sectionId = attributes.sectionId;
   const startIndex = attributes.startIndex;
   const endIndex = attributes.endIndex;
   if (!filePath || !sectionId || !/^\d+$/.test(startIndex ?? "") || !/^\d+$/.test(endIndex ?? "")) {

@@ -8,6 +8,10 @@ history. Only an agent is needed to start chatting.
 To see the page again, go to **Settings → About → Welcome page** and select
 **Open**. Direct links, such as Settings, open normally before setup is done.
 
+To import more projects later, open **Settings → Projects → Import projects and their
+threads**. It scans the environment shown there and opens the full project list; pick
+another environment in Settings to import from it.
+
 If Dacre cannot confirm the workspace during startup, it shows
 **Still connecting** instead of opening the app. Select **Reload** to try again.
 

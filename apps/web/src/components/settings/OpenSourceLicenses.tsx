@@ -1,5 +1,4 @@
 import { thrownErrorMessage } from "@dacre/client-runtime/errors";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
@@ -31,6 +30,7 @@ import {
   SettingsSection,
   SettingsToolbar,
 } from "./settingsLayout";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const SOURCE_REPOSITORY = "DacreDev/Dacre";
 // The MIT notice for the project Dacre was forked from.
@@ -105,16 +105,12 @@ function LicenseNoticeRow({
           <span className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 hover:surface-ghost-hover">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-label text-foreground">{entry.name}</span>
-              <Tooltip>
-                <TooltipTrigger
-                  render={<span tabIndex={0} className="block text-meta text-muted-foreground" />}
-                >
-                  {entry.version}
-                </TooltipTrigger>
-                <TooltipPopup side="top">
-                  {formatLicenseBundles(entry.bundles, messages)}
-                </TooltipPopup>
-              </Tooltip>
+              <SharedTooltipTrigger
+                render={<span tabIndex={0} className="block text-meta text-muted-foreground" />}
+                label={formatLicenseBundles(entry.bundles, messages)}
+              >
+                {entry.version}
+              </SharedTooltipTrigger>
             </span>
             <Badge
               variant="secondary"

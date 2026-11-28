@@ -5,7 +5,7 @@ import { cn } from "../../lib/utils";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 
 const cardOrderSchema = Schema.Array(Schema.String);
-const DEFAULT_ORDER = ["Servers", "Automations", "Lineage", "Side chats"];
+const DEFAULT_ORDER = ["Tasks", "Servers", "Automations", "Lineage", "Side chats"];
 
 /** The workspace stays first; other cards remember their collapse state and drag order. */
 export function ThreadDetailsSection({

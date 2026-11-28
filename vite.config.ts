@@ -285,6 +285,7 @@ export default defineConfig({
       "dacre/no-native-title-tooltip": "error",
       // Test files only (the rule checks the filename).
       "dacre/no-polling-loop-in-tests": "error",
+      "dacre/no-layout-command-approval-writes": "error",
       "dacre/no-raw-mcp-registration": "error",
       "dacre/no-real-time-wait-in-tests": "error",
       "dacre/no-test-in-loop": "error",
@@ -416,6 +417,16 @@ export default defineConfig({
       {
         files: ["apps/server/src/mcp/McpHttpServer.ts"],
         rules: { "dacre/no-raw-mcp-registration": "off" },
+      },
+      {
+        // The client RPC, the layer that builds it, and the tests that stand in for a person.
+        files: [
+          "apps/server/src/ws.ts",
+          "apps/server/src/server.ts",
+          "apps/server/src/ws.test.ts",
+          "apps/server/src/workspace/TaskFolders.testkit.ts",
+        ],
+        rules: { "dacre/no-layout-command-approval-writes": "off" },
       },
       {
         files: ["apps/web/src/**"],

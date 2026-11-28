@@ -18,6 +18,9 @@ run these commands on the machine that will host Dacre:
 | Restart                               | `dacre service restart`   |
 | Stop and remove from startup          | `dacre service uninstall` |
 
+The service never writes a pairing code to its log. To connect a device, run
+`dacre pair` on the host, or `dacre up` to set up access from your other devices.
+
 Uninstalling the service leaves your projects, threads, and settings intact.
 Running `dacre service install` again repairs a service that `dacre service status`
 reports as broken.
@@ -118,6 +121,15 @@ also offers to protect them, so you can still reach the machine. Memory
 protection takes effect at once. The server's protection from the kernel's
 out-of-memory killer takes effect after `dacre service restart`. `dacre service status` reports whether
 the protection is in place, and `dacre service protect --undo` removes it.
+
+When the host is in trouble, the sidebar says so: **Memory is slowing agents
+down** (this can happen before memory runs out), **Almost out of disk space**
+(where Dacre keeps its data and worktrees), or **Machine overloaded** (work
+waiting for a CPU or for the disk). A machine that is merely busy shows nothing.
+With several machines in trouble, one notice covers them all. On Linux the
+warning names the agents using the most memory or CPU, and you can force stop
+one there to free the machine for the rest. Their threads also show a warning
+icon in the thread list.
 
 ## Troubleshooting
 

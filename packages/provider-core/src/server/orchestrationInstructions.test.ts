@@ -35,7 +35,7 @@ describe("Dacre device instructions", () => {
     // agent-device's DEVICE_IN_USE advice is to rerun with the owner's --session or close it first.
     assert.include(
       DACRE_DEVICE_TOOL_INSTRUCTIONS,
-      "follow its advice once, but never reuse or close another session; if it still fails,",
+      "follow its advice once, but never reuse or close another session unless the user explicitly asked; if it still fails,",
     );
   });
 
@@ -100,5 +100,12 @@ describe("Dacre device instructions", () => {
       "Again.",
     );
     assert.notInclude(dacreAcpPromptWithInstructions({ prompt: "Hi.", state }), "## Dacre devices");
+    const withProxy = dacreAcpPromptWithInstructions({
+      prompt: "Render a chart.",
+      state: { ...state, toolExposure: "deferred-proxy" },
+    });
+    assert.include(withProxy, "including `delegate_task`");
+    assert.include(withProxy, "tool_call({ name, arguments })");
+    assert.notInclude(dacreAcpPromptWithInstructions({ prompt: "Hi.", state }), "tool_call(");
   });
 });

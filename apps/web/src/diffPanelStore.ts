@@ -1,7 +1,13 @@
 import type { ThreadStructureVisibleTurnItem } from "@dacre/client-runtime/state/shell";
 import { turnItemDetailRevision } from "@dacre/client-runtime/work-log/item-detail";
 import { scopedThreadKey } from "@dacre/client-runtime/environment";
-import type { RunId, ScopedThreadRef, ThreadId, TurnItemId } from "@dacre/contracts";
+import {
+  trimAsciiWhitespace,
+  type RunId,
+  type ScopedThreadRef,
+  type ThreadId,
+  type TurnItemId,
+} from "@dacre/contracts";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
@@ -44,7 +50,7 @@ interface DiffPanelStoreState {
 }
 
 function normalizeBaseRef(baseRef: string | null): string | null {
-  const normalized = baseRef?.trim();
+  const normalized = baseRef === null ? null : trimAsciiWhitespace(baseRef);
   return normalized ? normalized : null;
 }
 

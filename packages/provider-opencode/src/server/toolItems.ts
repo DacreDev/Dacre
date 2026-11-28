@@ -1,4 +1,5 @@
 import type { OrchestrationV2TurnItem } from "@dacre/contracts";
+import { parseGrepOutput } from "@dacre/shared/grepOutput";
 import { HTML_RENDER_TOOL_NAME } from "@dacre/shared/htmlRender";
 import { resolveDacreMcpToolId } from "@dacre/shared/dacreMcpToolPresentation";
 import { formatReadToolLabel, formatSearchToolLabel } from "@dacre/shared/toolActivity";
@@ -317,7 +318,9 @@ export function openCodeToolTurnItem(
           ? {}
           : {
               results: [
-                { fileName: searchRoot, preview: output.slice(0, SEARCH_PREVIEW_MAX_CHARS) },
+                ...(parseGrepOutput(output, searchRoot) ?? [
+                  { fileName: searchRoot, preview: output.slice(0, SEARCH_PREVIEW_MAX_CHARS) },
+                ]),
               ],
             }),
       };

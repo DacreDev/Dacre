@@ -2,8 +2,9 @@ import { scopeThreadRef } from "@dacre/client-runtime/environment";
 import {
   workflowReferenceIssue,
   workflowReferencePullRequest,
+  workflowReferenceThreadId,
 } from "@dacre/client-runtime/workflows";
-import { EnvironmentId, ThreadId, type WorkflowRunReference } from "@dacre/contracts";
+import { EnvironmentId, ThreadId, type WorkflowRunSubject } from "@dacre/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import { FileCode2Icon, WorkflowIcon } from "lucide-react";
@@ -13,8 +14,10 @@ import { type FileContextMenuAction, useFileContextMenu } from "../../fileContex
 import { openThreadToTheSide } from "../../layout/layoutDrag";
 import { selectFocusedPane } from "../../layout/layoutModel";
 import { useLayoutStore } from "../../layout/layoutStore";
+import { useLayoutPane } from "../../layout/layoutPaneContext";
 import { useLayoutPageLocation } from "../../layout/pageNavigation";
 import { requestLayoutSurfacePlacement } from "../../layout/surfaceSync";
+import { isElectron } from "~/env";
 import { cn } from "../../lib/utils";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { readLocalApi } from "../../localApi";
@@ -55,6 +58,7 @@ const WorkflowDefinitionEditor = lazy(() => import("./WorkflowDefinitionEditor")
 
 export function WorkflowsPage() {
   const location = useLayoutPageLocation();
+  const { trailingEdge } = useLayoutPane();
   const search = workflowsSearchFromUrl(location.search);
   const navigate = useNavigate();
   const gt = useGT();
@@ -136,11 +140,22 @@ export function WorkflowsPage() {
   const paneOpen = pane.pane !== undefined;
   const shownTab = activeWorkflowPaneTab(pane);
   // Opening something pins the run it is from, so the address keeps naming the run it belongs to.
+  // A tab of another run's starts a pane of that run's own.
   const togglePane = (runId: string, tab: Parameters<typeof toggleWorkflowPaneTab>[1]) =>
-    select({ ...env, run: runId, ...toggleWorkflowPaneTab(pane, tab) });
+    select({
+      ...env,
+      run: runId,
+      ...toggleWorkflowPaneTab(runId === search.run ? pane : {}, tab),
+    });
 
-  const openReferenceBeside = (runId: string, reference: WorkflowRunReference) => {
+  const openReferenceBeside = (runId: string, reference: WorkflowRunSubject) => {
     if (environmentId === null) return;
+    // A thread opens as an agent's does.
+    const threadId = workflowReferenceThreadId(reference);
+    if (threadId !== null) {
+      openThreadToTheSide(scopeThreadRef(environmentId, ThreadId.make(threadId)));
+      return;
+    }
     const focusedPane = selectFocusedPane(useLayoutStore.getState().layout);
     const issue = workflowReferenceIssue(reference);
     if (issue !== null) {
@@ -402,6 +417,8 @@ export function WorkflowsPage() {
             className="min-h-0 w-full shrink-0 md:w-1/2 md:max-w-2xl md:border-s md:border-divider"
           >
             <WorkflowPane
+              // It holds the window's caption-button corner only when its layout pane does.
+              electron={isElectron && trailingEdge}
               environmentId={environmentId}
               runId={search.run ?? null}
               state={pane}

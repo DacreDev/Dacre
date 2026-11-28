@@ -1,8 +1,10 @@
-import type {
-  ProviderInstanceId,
-  ServerProvider,
-  ServerProviderUsageWindow,
-  UsageLimitSourceSnapshots,
+import {
+  AuthProvidersManageScope,
+  type EnvironmentId,
+  type ProviderInstanceId,
+  type ServerProvider,
+  type ServerProviderUsageWindow,
+  type UsageLimitSourceSnapshots,
 } from "@dacre/contracts";
 import {
   type LimitPace,
@@ -22,14 +24,16 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useEnvironmentScope } from "../../state/session";
 import type { ContextWindowSnapshot } from "@dacre/client-runtime/state/context-window";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { observeResize } from "../../lib/observeResize";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Button } from "../ui/button";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ContextWindowSegments } from "./ContextWindowMeter";
 import { contextWindowSegments } from "./compaction.logic";
@@ -41,6 +45,7 @@ import {
   nextPoolReset,
   poolSources,
   resolveThreadDetailsLimits,
+  resolveThreadHttpQuotas,
 } from "./ThreadDetailsUsage.logic";
 
 const USAGE_ROW_CLASS =
@@ -58,15 +63,16 @@ export interface ThreadDetailsUsageInput {
   readonly sources: UsageLimitSourceSnapshots;
   readonly contextWindow: ContextWindowSnapshot | null;
 }
-type UsageTone = ReturnType<typeof limitTone>;
+export type UsageTone = ReturnType<typeof limitTone>;
 
 /** Provider limits share the canvas's icon and label columns; each row opens the usage page. */
 export function ThreadDetailsUsage({
+  environmentId,
   providerInstanceId,
   model,
   providers,
   sources,
-}: Omit<ThreadDetailsUsageInput, "contextWindow">) {
+}: Omit<ThreadDetailsUsageInput, "contextWindow"> & { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const m = useMessages();
   const nowMinute = useNowMinute();
@@ -95,18 +101,46 @@ export function ThreadDetailsUsage({
           window: pooledWindow(pooled, now),
           accounts: pooled.members.length,
           sources: [...from.hubs, ...(from.signedIn ? [gt("Signed-in accounts")] : [])],
+          // Both branches carry one row type, so the fold keeps the pool on pooled rows.
+          pooled: pooled as LimitPoolWindow | undefined,
         };
       })
-    : (limits?.windows ?? []).map((window) => ({ driver, window, accounts: 1, sources: [] }));
+    : (limits?.windows ?? []).map((window) => ({
+        driver,
+        window,
+        accounts: 1,
+        sources: [],
+        pooled: undefined as LimitPoolWindow | undefined,
+      }));
   const fold = foldLimitRows(rows, model);
+  const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
+  const accessInstance = limits?.needsUsageAccess ? providerInstanceId : null;
   const poolNotice =
     providerInstanceId !== null && ownNotice !== null && !pool
       ? limitPoolNotice(providerInstanceId, providers, sources)
       : null;
   const notice = pool ? null : (poolNotice ?? ownNotice);
+  const showRows = accessInstance === null && !notice && rows.length > 0;
   return (
     <ThreadDetailsSection title={gt("Usage limits")} variant="usage">
-      {notice || !rows.length ? (
+      {accessInstance !== null ? (
+        <UsageAccessRow
+          environmentId={environmentId}
+          instanceId={accessInstance}
+          providers={providers}
+        />
+      ) : showRows ? (
+        (folded ? fold.shown : rows).map(({ window, accounts, sources, pooled }) => (
+          <LimitRow
+            key={window.id}
+            window={window}
+            now={now}
+            pooledAccounts={accounts}
+            sources={sources}
+            pooled={pooled}
+          />
+        ))
+      ) : quotas.length === 0 ? (
         <UsageRow
           label={gt("Limits", { $context: "usage limits row label" })}
           icon={<TimerIcon />}
@@ -120,34 +154,32 @@ export function ThreadDetailsUsage({
           tooltip={notice ?? gt("No usage windows reported.")}
           opensUsage
         />
-      ) : (
-        <>
-          {(folded ? fold.shown : rows).map(({ window, accounts, sources }) => (
-            <LimitRow
-              key={window.id}
-              window={window}
-              now={now}
-              pooledAccounts={accounts}
-              sources={sources}
-            />
-          ))}
-          {fold.hidden.length > 0 ? (
-            <ThreadDetailsControl
-              size="sm"
-              variant="ghost"
-              part="row"
-              tone="muted"
-              aria-expanded={!folded}
-              onClick={() => setFolded(!folded)}
-              className="col-span-full"
-            >
-              <span className={cn("ms-3", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
-                {folded ? gt("Show {count} more", { count: fold.hidden.length }) : gt("Show fewer")}
-              </span>
-            </ThreadDetailsControl>
-          ) : null}
-        </>
-      )}
+      ) : null}
+      {quotas.map(({ key, accountLabel, window }) => (
+        <LimitRow
+          key={key}
+          window={window}
+          now={now}
+          pooledAccounts={1}
+          sources={[]}
+          accountLabel={accountLabel}
+        />
+      ))}
+      {showRows && fold.hidden.length > 0 ? (
+        <ThreadDetailsControl
+          size="sm"
+          variant="ghost"
+          part="row"
+          tone="muted"
+          aria-expanded={!folded}
+          onClick={() => setFolded(!folded)}
+          className="col-span-full"
+        >
+          <span className={cn("ms-3", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+            {folded ? gt("Show {count} more", { count: fold.hidden.length }) : gt("Show fewer")}
+          </span>
+        </ThreadDetailsControl>
+      ) : null}
     </ThreadDetailsSection>
   );
 }
@@ -323,18 +355,23 @@ function LimitRow({
   now,
   pooledAccounts,
   sources,
+  pooled,
+  accountLabel,
 }: {
   readonly window: ServerProviderUsageWindow;
   readonly now: number;
   readonly pooledAccounts: number;
   readonly sources: ReadonlyArray<string>;
+  /** A pool's merged window has no duration of its own, so its pace comes from the pool. */
+  readonly pooled?: LimitPoolWindow | undefined;
+  readonly accountLabel?: string | undefined;
 }) {
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const left = remainingPercent(window);
-  const pace = paceOf(window, now);
-  const timeLeft = paceRemainingPercent(window, now);
+  const pace = pooled ? pooled.pace : paceOf(window, now);
+  const timeLeft = pooled ? pooled.paceRemainingPercent : paceRemainingPercent(window, now);
   const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
   const remainingMs = resetsAt - now;
   const weekly = isWeeklyWindow(window);
@@ -364,6 +401,7 @@ function LimitRow({
           <span className="text-foreground">
             {gt("{label}: {left}% left", { label: window.label, left })}
           </span>
+          {accountLabel ? <span className="text-muted-foreground">{accountLabel}</span> : null}
           {pace && timeLeft !== null ? (
             <span>
               <span className="block">{m(PACE_LABEL[pace])}</span>
@@ -398,8 +436,50 @@ function LimitRow({
   );
 }
 
+/** Limits that need Dacre to read the agent's sign-in, which the user has not allowed yet. */
+function UsageAccessRow({
+  environmentId,
+  instanceId,
+  providers,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: ProviderInstanceId;
+  readonly providers: readonly ServerProvider[];
+}) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const canAnswer = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const provider = providers.find((entry) => entry.instanceId === instanceId);
+  if (provider === undefined) return null;
+  return (
+    <>
+      <div className={cn(USAGE_ROW_CLASS, "h-8")}>
+        <span className="shrink-0 text-muted-foreground [&>svg]:size-4">
+          <TimerIcon />
+        </span>
+        <span className="truncate">{gt("Limits", { $context: "usage limits row label" })}</span>
+        <span className="flex justify-end">
+          {canAnswer ? (
+            <Button size="micro" variant="secondary" onClick={() => setOpen(true)}>
+              {gt("Set up", { $context: "allow reading an agent's usage limits" })}
+            </Button>
+          ) : (
+            <span className="text-muted-foreground">{gt("Unavailable")}</span>
+          )}
+        </span>
+      </div>
+      {open ? (
+        <UsageAccessDialog
+          prompts={[{ environmentId, environmentLabel: "", instanceId, driver: provider.driver }]}
+          onOpenChange={setOpen}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /** With `opensUsage` the row links to the usage page. */
-function UsageRow({
+export function UsageRow({
   label,
   shortLabel,
   icon,
@@ -410,6 +490,7 @@ function UsageRow({
   ariaValue = value,
   tooltip,
   trailing,
+  muted = false,
   opensUsage = false,
 }: {
   readonly label: string;
@@ -422,6 +503,7 @@ function UsageRow({
   readonly ariaValue?: string;
   readonly tooltip: ReactNode;
   readonly trailing?: ReactNode;
+  readonly muted?: boolean;
   readonly opensUsage?: boolean;
 }) {
   const gt = useGT();
@@ -457,7 +539,9 @@ function UsageRow({
                         ? "bg-error"
                         : tone === "warning"
                           ? "bg-warning"
-                          : "bg-foreground/80",
+                          : muted
+                            ? "bg-muted-foreground"
+                            : "bg-foreground/80",
                     )}
                     style={{ width: `max(${fill}%, 2px)` }}
                   />

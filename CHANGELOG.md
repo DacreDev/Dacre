@@ -2,6 +2,27 @@
 
 Notable changes to Dacre. Versions follow [Semantic Versioning](https://semver.org/) once releases start.
 
+## Unreleased
+
+### Changed
+
+- Includes T3 Code changes up to upstream commit `57b5c6d4db`, 1,288 commits, under Dacre's names and design. Among them: <!-- rename-scan: T3 input on purpose -->
+  - Worktree layout commands run only after you approve them, and agents below Full access ask before a push runs repository hooks.
+  - Warnings when the host is short on memory or disk or overloaded, and a machine load row in thread details.
+  - Draw on an image before sending it, attach a folder on the desktop app, unlock password-protected previews, and preview Markdown files and Markdown code blocks in replies.
+  - Select several side-panel tabs to close or move them together, and cycle terminals with a shortcut.
+  - Jira Cloud and Jira Service Management issues, Gitea through `gt`, and HTTP quota sources for usage limits.
+  - Deleting a thread removes its history, and database upgrades show their progress at startup.
+  - A Polish translation (Dacre's own screens are still in English there).
+  - Fixes across providers, orchestration, recovery, pull request review, file previews and the composer.
+- Dacre no longer reads Antigravity usage limits from Google's internal APIs.
+
+### Fixed
+
+- A disabled item that explains why it is unavailable, such as a model or a filter, shows its tooltip again.
+- Comment timestamps in pull requests and issues open where "Open links in" says.
+- A long pull request or workflow search no longer ends in a broken emoji.
+
 ## 0.0.1 (unreleased)
 
 The first version of Dacre, a fork of [T3 Code](https://github.com/pingdotgg/t3code). <!-- rename-scan: T3 input on purpose -->

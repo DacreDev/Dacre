@@ -31,6 +31,7 @@ import {
 import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
+  memo,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -60,6 +61,7 @@ import {
 } from "../ui/menu";
 import { toastManager } from "../ui/toast";
 import { ScrollArea } from "../ui/scroll-area";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
   AddToChatIconButton,
@@ -117,6 +119,7 @@ import { PullRequestResolveThreadButton } from "./PullRequestResolveThreadButton
 import { PullRequestConversationGhost } from "./PullRequestGhosts";
 import { sectionCollapseAnchorScrollTop } from "./pullRequestSummaryScroll.logic";
 import { changeRequestTermKind } from "./changeRequestTerm";
+import { WorkflowRunsAbout } from "../workflows/WorkflowRunsAbout";
 
 /** Who wrote a comment and when, the time linking to it on the host. */
 export function WorkItemCommentIdentity({
@@ -124,16 +127,23 @@ export function WorkItemCommentIdentity({
   profileUrl,
   createdAt,
   url,
+  threadRef = null,
 }: {
   actor: PullRequestActor | null;
   profileUrl: string | null;
   createdAt: string;
   url: string | null;
+  threadRef?: ScopedThreadRef | null;
 }) {
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 text-meta">
-      <PullRequestActorLabel actor={actor} profileUrl={profileUrl} className="max-w-full" />
-      <PullRequestCommentTime createdAt={createdAt} url={url} />
+      <PullRequestActorLabel
+        actor={actor}
+        profileUrl={profileUrl}
+        threadRef={threadRef}
+        className="max-w-full"
+      />
+      <PullRequestCommentTime createdAt={createdAt} url={url} threadRef={threadRef} />
     </div>
   );
 }
@@ -141,9 +151,11 @@ export function WorkItemCommentIdentity({
 function CommentIdentity({
   comment,
   detail,
+  threadRef,
 }: {
   comment: PullRequestComment;
   detail: PullRequestDetailView;
+  threadRef: ScopedThreadRef | null;
 }) {
   const actor = comment.author;
   const profileUrl = actor
@@ -155,6 +167,7 @@ function CommentIdentity({
       profileUrl={profileUrl}
       createdAt={comment.createdAt}
       url={comment.url}
+      threadRef={threadRef}
     />
   );
 }
@@ -210,10 +223,9 @@ function CommentLocation({
   const label = `${path}${thread?.line ? `:${thread.line}` : ""}`;
   return (
     <div className="mt-2 flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
-      <Tooltip>
-        <TooltipTrigger render={<span className="truncate font-mono" />}>{label}</TooltipTrigger>
-        <TooltipPopup>{label}</TooltipPopup>
-      </Tooltip>
+      <SharedTooltipTrigger render={<span className="truncate font-mono" />} label={label}>
+        {label}
+      </SharedTooltipTrigger>
       {thread?.isOutdated ? (
         <span className="shrink-0">
           <T context="review thread state">Outdated</T>
@@ -432,7 +444,8 @@ const COMMENT_FILTER_STORAGE_KEY = "dacre:pull-request-comment-filter:v1";
 const CommentFilterSchema = Schema.Struct({ bots: Schema.Boolean, resolved: Schema.Boolean });
 const DEFAULT_COMMENT_FILTER: typeof CommentFilterSchema.Type = { bots: false, resolved: false };
 
-export function PullRequestSummaryTab({
+// Memoized: it renders every comment, and the panel re-renders on each query state change.
+export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   revealUrl,
   onRevealSettled,
   scrollerRef,
@@ -441,6 +454,7 @@ export function PullRequestSummaryTab({
   threadRef,
   reference,
   detail,
+  observedAt,
   activityPending,
   activityError,
   pendingFinding,
@@ -459,6 +473,8 @@ export function PullRequestSummaryTab({
   threadRef: ScopedThreadRef | null;
   reference: PullRequestRef;
   detail: PullRequestDetailView;
+  /** When the detail was last read; the detail itself keeps its older stamp across refreshes. */
+  observedAt: number | undefined;
   activityPending: boolean;
   activityError: string | null;
   pendingFinding?: string | null;
@@ -628,11 +644,7 @@ export function PullRequestSummaryTab({
     readonly body: string;
   } | null>(null);
   const [descriptionDraft, setDescriptionDraft] = useState<DescriptionDraft | null>(null);
-  const descriptionDraftKept = descriptionDraftInForce(
-    descriptionDraft,
-    detail.url,
-    detail.observedAt,
-  );
+  const descriptionDraftKept = descriptionDraftInForce(descriptionDraft, detail.url, observedAt);
   if (descriptionDraftKept !== descriptionDraft) setDescriptionDraft(descriptionDraftKept);
   const description = descriptionDraftKept?.body ?? detail.body;
   const descriptionSaving = (descriptionDraftKept?.saves ?? 0) > 0;
@@ -725,7 +737,10 @@ export function PullRequestSummaryTab({
   // Checkbox ticks and the editor share one draft, so each starts from the other's latest body.
   const saveDescription = async (body: string) => {
     const key = detail.url;
-    setDescriptionDraft((draft) => startDescriptionSave(draft, detail, body));
+    // The shown detail keeps its older stamp across refreshes; the draft must use the live one.
+    setDescriptionDraft((draft) =>
+      startDescriptionSave(draft, { url: detail.url, observedAt }, body),
+    );
     descriptionSavesRunning.current += 1;
     const result = await update({ environmentId, input: { ...reference, body } });
     descriptionSavesRunning.current -= 1;
@@ -822,7 +837,7 @@ export function PullRequestSummaryTab({
         linkTarget={matchesLink(comment.url)}
         header={
           <>
-            <CommentIdentity comment={comment} detail={detail} />
+            <CommentIdentity comment={comment} detail={detail} threadRef={threadRef} />
             {outcome ? (
               <PullRequestReviewOutcomeBadge outcome={outcome} />
             ) : comment.reviewState ? (
@@ -864,7 +879,7 @@ export function PullRequestSummaryTab({
             <CommentLocation comment={comment} thread={thread} />
           </div>
         )}
-        {body === null && !commentEditing.canEdit(comment) ? null : (
+        {body === null && !canEditPullRequestComment(detail, comment) ? null : (
           <CommentBody
             revealCount={matchesLink(comment.url) ? (linked?.count ?? 0) : 0}
             className="mt-2 px-3"
@@ -894,6 +909,7 @@ export function PullRequestSummaryTab({
       >
         <PullRequestReviewEntry
           defaultOpen={matchesLink(comment.url)}
+          threadRef={threadRef}
           actor={actor}
           profileUrl={
             actor
@@ -1055,7 +1071,9 @@ export function PullRequestSummaryTab({
         </div>
       ) : null;
     const moreReplies =
-      item.kind === "thread" && item.hasMoreReplies ? <PullRequestMoreReplies {...item} /> : null;
+      item.kind === "thread" && item.hasMoreReplies ? (
+        <PullRequestMoreReplies {...item} threadRef={threadRef} />
+      ) : null;
     if (item.kind === "thread" && isPullRequestCommentFinished(comment, thread)) {
       const chat = chatSubject(comment, item.thread);
       return (
@@ -1137,6 +1155,22 @@ export function PullRequestSummaryTab({
         }}
       >
         {readiness ? <section className="px-4 pt-0.75 pb-1">{readiness}</section> : null}
+        <div className="px-4">
+          <WorkflowRunsAbout
+            environmentId={environmentId}
+            item={{
+              subject: detail.url,
+              pullRequest: {
+                projectId: reference.projectId,
+                repository: reference.repository,
+                number: reference.number,
+                host:
+                  reference.host ??
+                  (URL.canParse(detail.url) ? new URL(detail.url).hostname : undefined),
+              },
+            }}
+          />
+        </div>
 
         <PullRequestSection
           key={`description:${detail.url}`}
@@ -1423,4 +1457,4 @@ export function PullRequestSummaryTab({
       </div>
     </div>
   );
-}
+});

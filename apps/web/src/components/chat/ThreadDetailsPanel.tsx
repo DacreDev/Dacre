@@ -11,14 +11,11 @@ import { scopeProjectRef } from "@dacre/client-runtime/environment";
 import { isScratchProject } from "@dacre/client-runtime/state/projects";
 
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
-import { useDacreProjectFileScripts } from "../../hooks/useDacreProjectFileScripts";
+import { useDacreProjectFileState } from "../../hooks/useDacreProjectFileScripts";
 import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar, type BranchToolbarHandle } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
-import ProjectScriptsControl, {
-  type NewProjectScriptInput,
-  type ProjectScriptActionResult,
-} from "../ProjectScriptsControl";
+import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
 import { T, useGT } from "gt-react";
 import { useImperativeHandle, useRef, useState, type ComponentProps, type Ref } from "react";
 import { flushSync } from "react-dom";
@@ -26,6 +23,7 @@ import { selectThreadPanelOpen, useRightPanelStore } from "../../rightPanelStore
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
+import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
 import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadRepositorySections } from "./ThreadRepositorySections";
@@ -35,6 +33,8 @@ import {
   ThreadDetailsUsage,
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
+import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
+import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
 import { resolveThreadDetailsVisibility } from "./threadDetailsItems";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -93,15 +93,13 @@ interface ThreadDetailsPanelProps extends Pick<
   onComposerFocusRequest: () => void;
   onOpenChanges?: () => void;
   onRunProjectScript: (script: ProjectScript) => void;
-  onAddProjectScript: (input: NewProjectScriptInput) => Promise<ProjectScriptActionResult>;
-  onUpdateProjectScript: (
-    scriptId: string,
-    input: NewProjectScriptInput,
-  ) => Promise<ProjectScriptActionResult>;
+  onAddProjectScript: ComponentProps<typeof ProjectScriptsControl>["onAddScript"];
+  onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
   onCompactContext?: () => void;
   compactUnavailableReason?: string | null;
+  taskList: TaskListPlan | null;
 }
 
 export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
@@ -135,7 +133,7 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
     },
   }));
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
-  const fileScripts = useDacreProjectFileScripts(
+  const dacreFile = useDacreProjectFileState(
     props.environmentId,
     props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
   );
@@ -241,7 +239,10 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
         return (
           <>
             <div className="group/details-items thread-details-stack flex flex-col gap-1">
-              {Object.values(show).some(Boolean) || visible.usage || visible.context ? (
+              {Object.values(show).some(Boolean) ||
+              visible.usage ||
+              visible.context ||
+              visible.machineLoad ? (
                 <section
                   aria-label={gt("Workspace")}
                   data-thread-details-card
@@ -350,7 +351,8 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                         environmentId={props.environmentId}
                         displayMode="panel"
                         scripts={props.activeProjectScripts}
-                        fileScripts={fileScripts}
+                        fileScripts={dacreFile.scripts}
+                        onActionsMenuOpen={dacreFile.refresh}
                         preferredScriptId={props.preferredScriptId}
                         threadId={props.threadId}
                         onRunScript={props.onRunProjectScript}
@@ -361,13 +363,18 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                     ) : null}
                   </div>
                   <div className="grid grid-cols-[1rem_minmax(0,max-content)_minmax(min-content,1fr)] gap-x-1.5 ps-3 pe-2">
-                    {visible.usage ? <ThreadDetailsUsage {...props.usage} /> : null}
+                    {visible.usage ? (
+                      <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
+                    ) : null}
                     {visible.context ? (
                       <ThreadDetailsContext
                         usage={props.usage.contextWindow}
                         onCompact={props.onCompactContext}
                         compactUnavailableReason={props.compactUnavailableReason}
                       />
+                    ) : null}
+                    {visible.machineLoad ? (
+                      <ThreadDetailsMachineLoad environmentId={props.environmentId} />
                     ) : null}
                   </div>
                 </section>
@@ -390,6 +397,10 @@ export function ThreadDetailsPanel({ ref, ...props }: ThreadDetailsPanelProps) {
                   showLineage={visible.lineage}
                   showSideChats={visible.sideChats}
                 />
+              ) : null}
+
+              {visible.tasks && props.taskList ? (
+                <ThreadDetailsTasks plan={props.taskList} compact={density !== "full"} />
               ) : null}
 
               {/* Shown only when no section above has content, so an emptied card can be refilled. */}

@@ -95,6 +95,7 @@ import { registerCommands, registerMenuAction } from "../shortcuts/dispatcher";
 import { resolveThreadRouteRef } from "../threadRoutes";
 import { CLOSED_SIDEBAR_CONTROLS_SURFACE_CLASS } from "../workspaceTitlebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 // Keep in step with --app-rail-width in index.css.
 const APP_RAIL_WIDTH = 44;
@@ -461,25 +462,24 @@ function SidebarControl({ showSidebar }: { readonly showSidebar: boolean }) {
             ...(overviewShown && { opacity: 0 }),
           }}
         >
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <SidebarTrigger
-                  variant={isSidebarVisible && stageBackdropVariant ? "media-navigation" : "ghost"}
-                  className={cn(
-                    "pointer-events-auto",
-                    isSidebarVisible && stageBackdropVariant && "relative top-auto translate-y-0",
-                  )}
-                  aria-label={gt("Toggle main sidebar")}
-                />
-              }
-            />
-            <TooltipPopup side="bottom">
-              {shortcutLabel
+          <SharedTooltipTrigger
+            render={
+              <SidebarTrigger
+                variant={isSidebarVisible && stageBackdropVariant ? "media-navigation" : "ghost"}
+                className={cn(
+                  "pointer-events-auto",
+                  isSidebarVisible && stageBackdropVariant && "relative top-auto translate-y-0",
+                )}
+                aria-label={gt("Toggle main sidebar")}
+              />
+            }
+            label={
+              shortcutLabel
                 ? gt("Toggle main sidebar ({shortcut})", { shortcut: shortcutLabel })
-                : gt("Toggle main sidebar")}
-            </TooltipPopup>
-          </Tooltip>
+                : gt("Toggle main sidebar")
+            }
+            side="bottom"
+          />
         </div>
       ) : null}
       {showSidebar ? (
@@ -728,6 +728,7 @@ export function AppSidebarLayout({
                   // Light, black chrome paints the sidebar with the dark tokens (index.css).
                   data-chrome-scope=""
                   resizable={{
+                    collapseOnResize: true,
                     maxWidth: sidebarMaximumWidth,
                     minWidth: sidebarMinimumWidth,
                     shouldAcceptWidth: ({ currentWidth, nextWidth, wrapper }) =>

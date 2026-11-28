@@ -179,8 +179,9 @@ they never leave the app; the browser's own buttons still can.
 
 ## Reserved shortcuts
 
-In the desktop app, `mod+w` closes the focused terminal, the active side-pane tab,
-or the focused tab. It never closes the window. In a browser,
+In the desktop app, `mod+w` closes the focused terminal, the selected range of
+side-pane tabs (or the active side-pane tab when there is no range), or the focused
+tab. It never closes the window. In a browser,
 `mod+t`, `mod+n` and `mod+w` belong to the browser; use `+`, the tab menu, or rebind
 `tab.new` and `tab.close` (`mod+alt+w` also closes a tab). The layout keys are in
 [Tabs, panes and workspaces](./layout.md).

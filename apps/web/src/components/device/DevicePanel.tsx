@@ -98,7 +98,7 @@ export function DevicePanel(props: {
   const list = useAtomCommand(deviceEnvironment.list, { reportFailure: false });
   const open = useAtomCommand(deviceEnvironment.open);
   const close = useAtomCommand(deviceEnvironment.close);
-  const shutdown = useAtomCommand(deviceEnvironment.shutdown);
+  const shutdown = useAtomCommand(deviceEnvironment.shutdown, { reportFailure: false });
   // The panel stays mounted across thread switches, so an in-flight open or
   // power-off is tagged with the thread it belongs to and only shown there.
   const scope = `${environmentId}\u0000${threadId}`;
@@ -133,6 +133,19 @@ export function DevicePanel(props: {
     Schema.String,
   );
   const pendingDeviceKey = pendingDevice ? deviceKey(pendingDevice) : null;
+  // Power-offs act on the environment, not the thread, so they outlive thread switches.
+  const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
+  const [stopErrors, setStopErrors] = useState<Readonly<Record<string, string>>>({});
+  const stopError = stopErrors[environmentId];
+  const setStopError = (message: string | undefined) =>
+    setStopErrors((current) => {
+      const next = { ...current };
+      if (message === undefined) delete next[environmentId];
+      else next[environmentId] = message;
+      return next;
+    });
+  const stoppingKey = (device: DeviceSummary) => `${environmentId}\u0000${deviceKey(device)}`;
+  const isStopping = (device: DeviceSummary) => stopping.has(stoppingKey(device));
 
   const hostDisabled = state.hostStatus === "disabled";
 
@@ -166,6 +179,10 @@ export function DevicePanel(props: {
     null;
   const selectedHostKey = selectedHost?.id ?? null;
   const grouped = groupDevices(state, selectedHostKey);
+  // Stop all acts on the listed host's devices; a physical one has no power to cut.
+  const stoppable = grouped
+    .flatMap((group) => group.devices)
+    .filter((device) => device.booted && !device.physical);
 
   const startOperation = (pending: DeviceSummary | null, poweringOffKey: string | null = null) => {
     const started = { scope, pending, poweringOffKey, error: null };
@@ -218,6 +235,27 @@ export function DevicePanel(props: {
     }).then((result) => {
       settleOperation(result._tag === "Failure" ? formatEnvironmentQueryError(result.cause) : null);
     });
+  };
+
+  const stopDevices = async (devices: readonly DeviceSummary[]) => {
+    setStopError(undefined);
+    setStopping((current) => new Set([...current, ...devices.map(stoppingKey)]));
+    const results = await Promise.all(
+      devices.map((device) =>
+        shutdown({
+          environmentId,
+          input: { hostId: device.hostId, deviceId: device.id, platform: device.platform },
+        }).finally(() =>
+          setStopping((current) => {
+            const next = new Set(current);
+            next.delete(stoppingKey(device));
+            return next;
+          }),
+        ),
+      ),
+    );
+    const failure = results.find((result) => result._tag === "Failure");
+    if (failure?._tag === "Failure") setStopError(formatEnvironmentQueryError(failure.cause));
   };
 
   // Its mini player shows over a chat, so a threadless device has nowhere to float.
@@ -344,25 +382,10 @@ export function DevicePanel(props: {
             </div>
           ) : null}
           {operationError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 border-b bg-error/5 px-3 py-2 text-xs text-error-foreground"
-            >
-              <p
-                tabIndex={0}
-                className="max-h-32 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words"
-              >
-                {operationError}
-              </p>
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label={gt("Dismiss device error")}
-                onClick={() => setOperation(null)}
-              >
-                <X className="size-3" />
-              </Button>
-            </div>
+            <DeviceErrorNotice message={operationError} onDismiss={() => setOperation(null)} />
+          ) : null}
+          {stopError !== undefined ? (
+            <DeviceErrorNotice message={stopError} onDismiss={() => setStopError(undefined)} />
           ) : null}
         </div>
         <div
@@ -499,7 +522,13 @@ export function DevicePanel(props: {
                       <LabeledSection
                         key={group.platform}
                         label={
-                          group.platform === "ios" ? gt("iOS Simulators") : gt("Android Emulators")
+                          group.devices.some((device) => device.physical)
+                            ? group.platform === "ios"
+                              ? gt("iOS Devices")
+                              : gt("Android Devices")
+                            : group.platform === "ios"
+                              ? gt("iOS Simulators")
+                              : gt("Android Emulators")
                         }
                       >
                         <DiscoveryList>
@@ -510,9 +539,14 @@ export function DevicePanel(props: {
                               simlock={selectedHost?.kind === "simlock"}
                               pending={
                                 pendingDeviceKey === deviceKey(device) ||
-                                poweringOffKey === deviceKey(device)
+                                poweringOffKey === deviceKey(device) ||
+                                isStopping(device)
                               }
-                              disabled={pendingDeviceKey !== null || poweringOffKey !== null}
+                              disabled={
+                                pendingDeviceKey !== null ||
+                                poweringOffKey !== null ||
+                                isStopping(device)
+                              }
                               onOpen={() => void selectDevice(deviceKey(device))}
                               onPowerOff={() => powerOffDevice(device)}
                             />
@@ -549,14 +583,27 @@ export function DevicePanel(props: {
                   </Alert>
                 ) : null}
                 {loaded && !hostBusy && grouped.length > 0 ? (
-                  <Button
-                    className="self-start"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => void list({ environmentId, input: {} })}
-                  >
-                    <T>Refresh devices</T>
-                  </Button>
+                  <div className="flex flex-wrap gap-2 self-start">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => void list({ environmentId, input: {} })}
+                    >
+                      <T>Refresh devices</T>
+                    </Button>
+                    {stoppable.length > 0 ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={stoppable.every(isStopping)}
+                        onClick={() =>
+                          void stopDevices(stoppable.filter((device) => !isStopping(device)))
+                        }
+                      >
+                        <T>Stop all devices</T>
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
             </div>
@@ -564,6 +611,31 @@ export function DevicePanel(props: {
         </div>
       </div>
     </PreviewPanelShell>
+  );
+}
+
+function DeviceErrorNotice(props: { readonly message: string; readonly onDismiss: () => void }) {
+  const gt = useGT();
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2 border-b bg-error/5 px-3 py-2 text-xs text-error-foreground"
+    >
+      <p
+        tabIndex={0}
+        className="max-h-32 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words"
+      >
+        {props.message}
+      </p>
+      <Button
+        size="icon-xs"
+        variant="ghost"
+        aria-label={gt("Dismiss device error")}
+        onClick={props.onDismiss}
+      >
+        <X className="size-3" />
+      </Button>
+    </div>
   );
 }
 

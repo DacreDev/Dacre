@@ -54,6 +54,11 @@ before an upload finishes requires you to attach that file again.
 You can drag or paste images into the composer. HEIC and HEIF photos are
 converted to JPEG there; photos over the image limit are also resized to fit.
 
+In the desktop app, when the thread's environment runs on this computer, drag a
+folder onto the composer or choose **Folder…** from the attach button to add its
+path. Nothing is uploaded, so there is no size limit; the agent reads the folder
+in place.
+
 See [images and videos](#images-and-videos-in-messages) for previewing and saving media.
 
 ## Send while the agent is working
@@ -192,6 +197,10 @@ On web and desktop, press `Cmd+S` on macOS or `Ctrl+S` on Windows and Linux to s
 the current prompt and its attachments for later. Wait for uploads to finish first.
 With an empty composer, the same shortcut restores a single stash or opens the
 stash menu when there are several. The **Stash** chip under the composer opens the menu too.
+
+The stash holds up to 100 prompts, and images take up most of its browser
+storage. When it is full, stashing leaves the composer as it is; restore or
+delete a stash to make room. Stashes are never discarded automatically.
 
 Stashes containing uploaded files must be restored in their original environment.
 Those files are retained for 24 hours. After an upload expires, restore the prompt
@@ -356,6 +365,10 @@ playback controls. Large text files show a limited preview; save the file to rea
 Files open beside the conversation with the same controls as a workspace
 file: a header row with the view toggle, **Copy contents** and **Save file**. A ZIP up to
 50 MB opens as a folder list.
+
+When a preview asks for a file password, enter it and select **Unlock**. Dacre uses the
+password on your device. Web and desktop can unlock supported PDF, ZIP, Office, and
+OpenDocument files. Ebooks protected by DRM need a compatible reader.
 
 ## Images and videos in messages
 
