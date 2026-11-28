@@ -13,6 +13,7 @@ What Dacre can do today and what comes next. The [overhaul checklist](./docs/ope
 - MCP server management: add, test and switch off servers for every provider in one place.
 - Go to symbol, from a symbol index that agents search too.
 - Checks under each finished turn, second opinions from another agent, and per-file revert.
+- Comments on a proposed plan before it is approved.
 
 ## Next
 

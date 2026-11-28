@@ -4,6 +4,11 @@ Notable changes to Dacre. Versions follow [Semantic Versioning](https://semver.o
 
 ## Unreleased
 
+### Added
+
+- Comment on a proposed plan before approving it: select part of the plan, choose **Cite in composer**, and add a comment. Each quote and comment reaches the agent, and selecting a quote returns to it in the plan.
+- A `Proposed plan` scenario for the free `Replay (dev)` provider.
+
 ### Changed
 
 - Includes T3 Code changes up to upstream commit `57b5c6d4db`, 1,288 commits, under Dacre's names and design. Among them: <!-- rename-scan: T3 input on purpose -->

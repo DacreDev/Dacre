@@ -937,16 +937,19 @@ const ConversationTimeline = memo(function ConversationTimeline({
             (entry.kind === "message" &&
               entry.message.role === "assistant" &&
               entry.message.id === citationRequest.citation.messageId) ||
-            (entry.kind === "sent-message" && entry.id === citationRequest.citation.messageId),
+            ((entry.kind === "sent-message" || entry.kind === "proposed-plan") &&
+              entry.id === citationRequest.citation.messageId),
         )
       : undefined;
   if (citationRequest && citedEntry) {
     const citedRunId =
       citedEntry.kind === "sent-message"
         ? citedEntry.runId
-        : citedEntry.kind === "message"
-          ? (citedEntry.message.runId ?? null)
-          : null;
+        : citedEntry.kind === "proposed-plan"
+          ? citedEntry.proposedPlan.runId
+          : citedEntry.kind === "message"
+            ? (citedEntry.message.runId ?? null)
+            : null;
     if (!revealCitedEntry(citedEntry.id, citedRunId)) {
       setCitationExpandedFor(citationRequest.key);
     }

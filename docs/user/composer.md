@@ -139,6 +139,9 @@ On web and desktop, select text within one assistant response and choose
 **Cite in composer**, or press `Mod+Shift+L`. You can add a comment about the quote and write
 instructions around it.
 
+This also works on a proposed plan: quote the steps you want changed, comment on each, and send
+them before you approve the plan. The agent receives each quote with your comment.
+
 Select the quote in a draft or sent message to return to its source. If the source
 is unavailable or has changed, the saved quote remains readable.
 

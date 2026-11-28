@@ -1,4 +1,4 @@
-import { MessageId, RunId } from "@dacre/contracts";
+import { MessageId, PlanId, RunId } from "@dacre/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import type { TimelineEntry } from "../../session-logic";
 import {
@@ -194,6 +194,30 @@ describe("resolveCitationPhase", () => {
       phase({
         entries: [sent],
         rows: [{ kind: "sent-message", id: messageId, createdAt: at, text: "Draft" }],
+      }),
+    ).toEqual({ _tag: "ready", rowId: messageId });
+  });
+
+  it("finds a proposed plan by its item id", () => {
+    const proposedPlan = {
+      id: PlanId.make("plan-1"),
+      runId,
+      planMarkdown: "# Plan",
+      status: "active" as const,
+      createdAt: at,
+      updatedAt: at,
+    };
+    const plan: TimelineEntry = {
+      kind: "proposed-plan",
+      id: messageId,
+      createdAt: at,
+      proposedPlan,
+    };
+    expect(phase({ entries: [plan] })).toEqual({ _tag: "expanding" });
+    expect(
+      phase({
+        entries: [plan],
+        rows: [{ kind: "proposed-plan", id: messageId, createdAt: at, proposedPlan }],
       }),
     ).toEqual({ _tag: "ready", rowId: messageId });
   });

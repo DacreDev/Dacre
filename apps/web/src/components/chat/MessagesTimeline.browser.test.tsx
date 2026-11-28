@@ -9,6 +9,7 @@ import {
   EnvironmentId,
   MessageId,
   NodeId,
+  PlanId,
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderSessionId,
@@ -2033,6 +2034,71 @@ describe("MessagesTimeline citations", () => {
     await expect
       .element(page.getByRole("button", { name: "Cite selection in composer" }))
       .toBeVisible();
+  });
+
+  it("offers Cite for a proposed plan, so a comment on it reaches the agent", async () => {
+    const step = "Move the theme rows into their own section";
+    await using screen = await renderTimeline(
+      [
+        {
+          id: "plan-item",
+          kind: "proposed-plan",
+          createdAt: CREATED_AT,
+          proposedPlan: {
+            id: PlanId.make("plan-1"),
+            runId: RunId.make("run-plan"),
+            planMarkdown: `# Settings refactor
+
+1. ${step}
+2. Keep the search index in sync`,
+            status: "active",
+            createdAt: CREATED_AT,
+            updatedAt: CREATED_AT,
+          },
+        },
+      ],
+      { onCiteAssistantText: () => true },
+    );
+    await userEvent.tripleClick(screen.getByText(step));
+    await expect
+      .element(page.getByRole("button", { name: "Cite selection in composer" }))
+      .toBeVisible();
+  });
+
+  it("returns a quote from a proposed plan to the plan", async () => {
+    const step = "Keep the search index in sync";
+    await using _screen = await renderTimeline(
+      [
+        {
+          id: "plan-item",
+          kind: "proposed-plan",
+          createdAt: CREATED_AT,
+          proposedPlan: {
+            id: PlanId.make("plan-1"),
+            runId: RunId.make("run-plan"),
+            planMarkdown: `# Settings refactor\n\n1. Move the theme rows\n2. ${step}`,
+            status: "active",
+            createdAt: CREATED_AT,
+            updatedAt: CREATED_AT,
+          },
+        },
+      ],
+      {
+        citationRequest: {
+          ...CITATION_REQUEST,
+          citation: {
+            ...CITATION_REQUEST.citation,
+            messageId: MessageId.make("plan-item"),
+            text: step,
+            end: step.length,
+          },
+        },
+        citationHistory: { _tag: "found" },
+      },
+    );
+    await vi.waitFor(() =>
+      expect([...(CSS.highlights.get("dacre-assistant-citation") ?? [])][0]?.toString()).toBe(step),
+    );
   });
 
   it.each(["passage", "response"] as const)("lands a %s target under StrictMode", async (scope) => {
