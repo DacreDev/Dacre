@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import type { CheckpointStoreError } from "./Errors.ts";
 import type {
   VcsCheckpointOps,
+  VcsCheckpointRange,
   VcsRestoreCheckpointPathsInput,
   VcsRestoreCheckpointPathsResult,
 } from "../vcs/VcsDriver.ts";
@@ -19,6 +20,8 @@ export interface CaptureCheckpointInput {
   /** Folders below `cwd` (relative, `/`-separated) that have their own checkpoints. */
   readonly excludePaths?: ReadonlyArray<string>;
 }
+
+export type CheckpointRange = VcsCheckpointRange;
 
 export interface CaptureHeadCheckpointInput {
   readonly cwd: string;
@@ -53,12 +56,16 @@ export interface DiffCheckpointsInput {
   readonly filePaths?: ReadonlyArray<string>;
   /** Folders below `cwd` left out of the diff, as in a capture. */
   readonly excludePaths?: ReadonlyArray<string>;
+  /** The refs' range as their capture returned it; the refs are then not read. */
+  readonly range?: VcsCheckpointRange;
 }
 
 export interface ListAuthoredPathsInput {
   readonly cwd: string;
   readonly fromCheckpointRef: CheckpointRef;
   readonly toCheckpointRef: CheckpointRef;
+  /** The refs' range as their capture returned it; the refs are then not read. */
+  readonly range?: VcsCheckpointRange;
 }
 
 export interface DeleteCheckpointRefsInput {
@@ -71,9 +78,10 @@ export class CheckpointStore extends Context.Service<
   {
     readonly isGitRepository: (cwd: string) => Effect.Effect<boolean, CheckpointStoreError>;
 
+    /** The range from `previousCheckpointRef`, or null when there is none to compare with. */
     readonly captureCheckpoint: (
       input: CaptureCheckpointInput,
-    ) => Effect.Effect<void, CheckpointStoreError>;
+    ) => Effect.Effect<VcsCheckpointRange | null, CheckpointStoreError>;
 
     /**
      * HEAD's commit when the folder matches it exactly: nothing staged, modified or untracked.
@@ -89,6 +97,8 @@ export class CheckpointStore extends Context.Service<
     readonly hasCheckpointRef: (
       input: Omit<RestoreCheckpointInput, "fallbackToHead">,
     ) => Effect.Effect<boolean, CheckpointStoreError>;
+
+    readonly copyCheckpointRef: VcsCheckpointOps["copyCheckpointRef"];
 
     readonly restoreCheckpoint: (
       input: RestoreCheckpointInput,
@@ -165,6 +175,13 @@ export const make = Effect.gen(function* () {
     return yield* checkpoints.hasCheckpointRef(input);
   });
 
+  const copyCheckpointRef: CheckpointStore["Service"]["copyCheckpointRef"] = Effect.fn(
+    "CheckpointStore.copyCheckpointRef",
+  )(function* (input) {
+    const checkpoints = yield* resolveCheckpoints(input.cwd);
+    return yield* checkpoints.copyCheckpointRef(input);
+  });
+
   const restoreCheckpoint: CheckpointStore["Service"]["restoreCheckpoint"] = Effect.fn(
     "restoreCheckpoint",
   )(function* (input) {
@@ -212,6 +229,7 @@ export const make = Effect.gen(function* () {
     resolveCleanHead,
     captureHeadCheckpoint,
     hasCheckpointRef,
+    copyCheckpointRef,
     restoreCheckpoint,
     restoreCheckpointPaths,
     repositoryRoot,

@@ -1,8 +1,8 @@
 # Usage and limits
 
 Open **Usage** from the sidebar or the command palette, or press `mod+u` on web and
-desktop when the terminal is not focused. Customize `usage.open` in
-**Settings → Keybindings**.
+desktop when the terminal is not focused. Press it again to close Usage. Customize `usage.open`
+in **Settings → Keybindings**.
 
 ## Understand your usage
 
@@ -12,6 +12,12 @@ cost, split by token type and by speed. These estimates are not your subscriptio
 **Premium** is what Fast and Ultrafast requests cost above standard rates. Cost that cannot be
 split, such as a provider-reported cost for a model without public rates, shows as **Other**.
 Select a model under **Breakdown** to see its trend, cache hit rate, and cost per million tokens.
+
+Dacre reads an agent's local history only for agents you have turned on and allowed. The first
+time you open Usage, it asks which agents to include; change your answer per agent in
+**Settings → Providers → Usage access**. Grok and OpenCode Go limits, Claude reset credits, and
+matching Claude limits to your account read the agent's sign-in, so they also wait for this
+permission.
 
 Totals depend on the history available on each server. Grok turns without a saved completed-turn
 record are missing from the totals.
@@ -160,12 +166,12 @@ so, with the time until it resets and, when the pace so far would run it dry fir
 runs out. **Switch to** moves the thread to another ready provider when the thread allows it.
 Dismissing the notice hides it until that window resets.
 
-OpenCode Go reports its session, weekly, and monthly allowance when OpenCode runs locally in
-the environment. Dacre cannot report limits for external OpenCode servers because their credentials
-belong to the remote server. Limits need an OpenCode Go API key, or an OpenCode Console connected
-in OpenCode with an API key. A Console browser sign-in alone does not report them. You can also add
-your Go API key as `OPENCODE_API_KEY` in the OpenCode instance's **Environment variables**, then
-refresh provider status. Cursor reports
+OpenCode 2 servers with usage reporting, including external ones, show the Go allowances and
+Console budgets of the connected workspace. A local OpenCode server can also report OpenCode Go's
+session, weekly, and monthly allowance from an OpenCode Go API key, or from an OpenCode Console
+connected in OpenCode with an API key; a Console browser sign-in alone does not report them. You
+can also add your Go API key as `OPENCODE_API_KEY` in the OpenCode instance's **Environment
+variables**, then refresh provider status. Cursor reports
 its monthly allowance, including separate Auto and API usage, for `CURSOR_AUTH_TOKEN` when it is set,
 otherwise for the account you signed in with in Dacre or set as `CURSOR_API_KEY`.
 Sign-in and API keys report limits only with Cursor's default API endpoint. If you configure a custom
@@ -183,11 +189,11 @@ using a proxy through `ANTHROPIC_AUTH_TOKEN`.
 
 ## Connect a CLIProxyAPI hub
 
-To see pooled accounts, open **Settings → Providers → Usage providers → Add hub**. Choose the
+To see pooled accounts, open **Settings → Providers → Usage providers → Add usage provider → CLIProxyAPI hub**. Choose the
 environment that will connect to the hub and enter its URL and management key.
 
-The hub's Codex, Claude, xAI (shown as Grok) and Antigravity accounts appear under **Usage → Limits**;
-accounts for other providers are not read. Codex accounts show banked reset credits; select an
+The hub's Codex, Claude and xAI (shown as Grok) accounts appear under **Usage → Limits**;
+accounts for other providers, including Antigravity, are not read. Codex accounts show banked reset credits; select an
 account and choose **Use reset** to redeem one. No hub plugin is required.
 
 This connection supplies usage information; configure
@@ -195,6 +201,44 @@ the provider separately to send agent requests through the hub. A thread uses th
 reset times only when its provider's endpoint has the same address as the hub, for example
 `http://127.0.0.1:8317` for both. Remove the hub from the same settings section when you no longer
 need it.
+
+## Connect an HTTP quota source
+
+In **Settings → Providers → Usage providers → Add usage provider → HTTP quota source**, choose the environment that can
+reach your quota server and enter the full endpoint URL. If the endpoint requires authentication,
+supply a bearer token. The selected Dacre environment sends a read-only GET with
+`Accept: application/json` and shows the result in **Usage → Limits**.
+
+Return JSON in this format, with stable IDs for accounts and their windows.
+
+```json
+{
+  "version": 1,
+  "accounts": [
+    {
+      "id": "primary",
+      "label": "My coding plan",
+      "providerInstanceId": "work-codex",
+      "windows": [
+        {
+          "id": "monthly",
+          "kind": "monthly",
+          "label": "Monthly budget",
+          "usedPercent": 35,
+          "resetsAt": "2026-12-01T00:00:00Z"
+        }
+      ]
+    }
+  ]
+}
+```
+
+Set `kind` to `session`, `weekly`, `monthly`, or `other`. Use a percentage from 0 to 100 and
+omit `resetsAt` when the reset time is unknown. Your quota server handles the upstream provider
+credentials and APIs. Set the optional `providerInstanceId` to the exact instance ID configured for that environment
+in **Settings → Providers**. The account’s quota windows then appear in the
+thread details usage card on web and desktop when that instance is selected. Accounts without
+a binding still appear in **Usage → Limits**.
 
 ## Keyboard shortcuts
 

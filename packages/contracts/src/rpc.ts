@@ -106,6 +106,9 @@ import {
   TaskFolder,
   TaskFolderError,
   WorkspaceAddTaskFolderRepositoryInput,
+  WorkspaceApproveLayoutCommandsInput,
+  WorkspaceLayoutCommandsInput,
+  WorkspaceLayoutCommandsResult,
   WorkspaceListFoldersInput,
   WorkspaceListFoldersResult,
   WorkspaceScanFoldersInput,
@@ -201,6 +204,7 @@ import {
 import { ProviderInstanceId, ProviderInstanceMutation } from "./providerInstance.ts";
 import {
   IssueCandidates,
+  IssueCandidatesInput,
   IssueCommentInput,
   IssueCommentsPage,
   IssueCommentsPageInput,
@@ -208,11 +212,11 @@ import {
   IssueCreateResult,
   IssueDetail,
   IssueLinkedThreadsResult,
+  IssueDetailInput,
   IssueListInput,
   IssueListResult,
   IssueOperationError,
   IssueReactionInput,
-  IssueRef,
   IssueScopeRef,
   IssueSetStateInput,
   IssueTemplateList,
@@ -385,6 +389,8 @@ import {
   ServerRemoveKeybindingInput,
   ServerRemoveKeybindingResult,
   ServerProviderUpdatedPayload,
+  ProviderRuntimeModeLimitsInput,
+  ProviderRuntimeModeLimitsResult,
   ServerSelfUpdateError,
   ServerNpmRelease,
   ServerNpmReleaseError,
@@ -398,6 +404,8 @@ import {
   ServerProcessResourceHistoryResult,
   ServerSignalProcessInput,
   ServerSignalProcessResult,
+  ServerUndoThemeChangeInput,
+  ServerUndoThemeChangeResult,
   ServerUpsertKeybindingInput,
   ServerUpsertKeybindingResult,
 } from "./server.ts";
@@ -437,8 +445,10 @@ import {
   WorkflowRunDetail,
   WorkflowRunGetInput,
   WorkflowRunResumeInput,
+  WorkflowRunsAbout,
+  WorkflowRunsAboutInput,
   WorkflowCounts,
-  WorkflowRunsSnapshot,
+  WorkflowRunsUpdate,
   WorkflowRunsSubscribeInput,
 } from "./workflow.ts";
 import {
@@ -460,19 +470,6 @@ import {
 } from "./scheduledTask.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
-import {
-  BrainCredentialError,
-  BrainEntry,
-  BrainEntryNotFoundError,
-  BrainLimitError,
-  BrainListInput,
-  BrainListResult,
-  BrainRemoveInput,
-  BrainSaveInput,
-  BrainSetEnabledInput,
-  BrainSetPinnedInput,
-  BrainStorageError,
-} from "./brain.ts";
 import {
   CodeSymbolIndexStatus,
   CodeSymbolProjectInput,
@@ -528,6 +525,8 @@ export const WS_METHODS = {
   workspaceScanFolders: "workspace.scanFolders",
   workspaceTaskFolder: "workspace.taskFolder",
   workspaceAddTaskFolderRepository: "workspace.addTaskFolderRepository",
+  workspaceLayoutCommands: "workspace.layoutCommands",
+  workspaceApproveLayoutCommands: "workspace.approveLayoutCommands",
   filesystemGetMetadata: "filesystem.getMetadata",
   agentSessionsScan: "agentSessions.scan",
   agentSessionsImport: "agentSessions.import",
@@ -611,6 +610,7 @@ export const WS_METHODS = {
   serverGetConfig: "server.getConfig",
   serverGetNpmRelease: "server.getNpmRelease",
   serverRefreshProviders: "server.refreshProviders",
+  serverGetProviderRuntimeModeLimits: "server.getProviderRuntimeModeLimits",
   serverUpdateProvider: "server.updateProvider",
   serverUpdateServer: "server.updateServer",
   serverUpdateServerWithProgress: "server.updateServerWithProgress",
@@ -633,6 +633,7 @@ export const WS_METHODS = {
   peerLinksPairLink: "peerLinks.pairLink",
   serverGetSettings: "server.getSettings",
   serverUpdateSettings: "server.updateSettings",
+  serverUndoThemeChange: "server.undoThemeChange",
   serverDiscoverSourceControl: "server.discoverSourceControl",
   serverCheckSecretSource: "server.checkSecretSource",
   serverTestMcpServer: "server.testMcpServer",
@@ -664,6 +665,7 @@ export const WS_METHODS = {
   workflowsSubscribe: "workflows.subscribe",
   workflowsCounts: "workflows.counts",
   workflowsGet: "workflows.get",
+  workflowsAbout: "workflows.about",
   workflowsAnswer: "workflows.answer",
   workflowsResume: "workflows.resume",
   workflowsCancel: "workflows.cancel",
@@ -682,12 +684,6 @@ export const WS_METHODS = {
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
-
-  brainSubscribe: "brain.subscribe",
-  brainSave: "brain.save",
-  brainSetEnabled: "brain.setEnabled",
-  brainSetPinned: "brain.setPinned",
-  brainRemove: "brain.remove",
 
   codeSymbolsSearch: "codeSymbols.search",
   codeSymbolsStatus: "codeSymbols.status",
@@ -815,6 +811,12 @@ export const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProv
      * only when it changed. The other fields are ignored and the config stream carries the result.
      */
     modelCatalogOnly: Schema.optional(Schema.Boolean),
+    /**
+     * Usage limits view refreshed: refresh usage limit sources and provider usage limits in
+     * parallel without full provider health checks, PATH/maintenance lookups, or model discovery.
+     * The config stream carries the result.
+     */
+    limitsOnly: Schema.optional(Schema.Boolean),
     /** Read secret references again; unlocking a vault can prompt on the host, so only explicit user refreshes ask. */
     reloadSecrets: Schema.optional(Schema.Boolean),
     /**
@@ -841,6 +843,15 @@ export const WsServerRefreshProvidersRpc = Rpc.make(WS_METHODS.serverRefreshProv
   success: ServerProviderUpdatedPayload,
   error: Schema.Union([EnvironmentAuthorizationError, ProviderSetupError]),
 });
+
+const WsServerGetProviderRuntimeModeLimitsRpc = Rpc.make(
+  WS_METHODS.serverGetProviderRuntimeModeLimits,
+  {
+    payload: ProviderRuntimeModeLimitsInput,
+    success: ProviderRuntimeModeLimitsResult,
+    error: EnvironmentAuthorizationError,
+  },
+);
 
 const WsServerUpdateProviderRpc = Rpc.make(WS_METHODS.serverUpdateProvider, {
   payload: ServerProviderUpdateInput,
@@ -1066,6 +1077,12 @@ const WsServerUpdateSettingsRpc = Rpc.make(WS_METHODS.serverUpdateSettings, {
   }),
   success: ServerSettings,
   error: Schema.Union([ServerSettingsError, EnvironmentAuthorizationError]),
+});
+
+const WsServerUndoThemeChangeRpc = Rpc.make(WS_METHODS.serverUndoThemeChange, {
+  payload: ServerUndoThemeChangeInput,
+  success: ServerUndoThemeChangeResult,
+  error: EnvironmentAuthorizationError,
 });
 
 const WsServerDiscoverSourceControlRpc = Rpc.make(WS_METHODS.serverDiscoverSourceControl, {
@@ -1489,7 +1506,7 @@ const WsIssuesListRpc = Rpc.make(WS_METHODS.issuesList, {
 });
 
 const WsIssuesDetailRpc = Rpc.make(WS_METHODS.issuesDetail, {
-  payload: IssueRef,
+  payload: IssueDetailInput,
   success: IssueDetail,
   error: IssueRpcError,
 });
@@ -1515,7 +1532,7 @@ const WsIssuesTemplatesRpc = Rpc.make(WS_METHODS.issuesTemplates, {
 
 /** Read when a label or assignee picker opens, not with every issue. */
 const WsIssuesCandidatesRpc = Rpc.make(WS_METHODS.issuesCandidates, {
-  payload: IssueScopeRef,
+  payload: IssueCandidatesInput,
   success: IssueCandidates,
   error: IssueRpcError,
 });
@@ -1770,6 +1787,18 @@ const WsWorkspaceAddTaskFolderRepositoryRpc = Rpc.make(
     error: Schema.Union([TaskFolderError, EnvironmentAuthorizationError]),
   },
 );
+
+const WsWorkspaceLayoutCommandsRpc = Rpc.make(WS_METHODS.workspaceLayoutCommands, {
+  payload: WorkspaceLayoutCommandsInput,
+  success: WorkspaceLayoutCommandsResult,
+  error: Schema.Union([TaskFolderError, EnvironmentAuthorizationError]),
+});
+
+const WsWorkspaceApproveLayoutCommandsRpc = Rpc.make(WS_METHODS.workspaceApproveLayoutCommands, {
+  payload: WorkspaceApproveLayoutCommandsInput,
+  success: WorkspaceLayoutCommandsResult,
+  error: Schema.Union([TaskFolderError, EnvironmentAuthorizationError]),
+});
 
 const WsAgentSessionsScanRpc = Rpc.make(WS_METHODS.agentSessionsScan, {
   payload: AgentSessionScanInput,
@@ -2351,6 +2380,7 @@ export const WsSubscribeServerConfigRpc = Rpc.make(WS_METHODS.subscribeServerCon
     /** Opt-in protects older clients that reject unknown theme event types. */
     environmentThemes: Schema.optional(Schema.Boolean),
     usageLimitSources: Schema.optional(Schema.Boolean),
+    hostPressure: Schema.optional(Schema.Boolean),
     /** Advertise client handling before the server offers /usage-limits, or older clients send it as a prompt. */
     usageLimitsCommand: Schema.optional(Schema.Boolean),
     /** Omit per-cwd provider snapshots; the client fetches its cwd through `server.refreshProviders`. */
@@ -2379,7 +2409,7 @@ const WsSubscribeServerLifecycleRpc = Rpc.make(WS_METHODS.subscribeServerLifecyc
 
 const WsWorkflowsSubscribeRpc = Rpc.make(WS_METHODS.workflowsSubscribe, {
   payload: WorkflowRunsSubscribeInput,
-  success: WorkflowRunsSnapshot,
+  success: WorkflowRunsUpdate,
   error: EnvironmentAuthorizationError,
   stream: true,
 });
@@ -2394,6 +2424,12 @@ const WsWorkflowsCountsRpc = Rpc.make(WS_METHODS.workflowsCounts, {
 const WsWorkflowsGetRpc = Rpc.make(WS_METHODS.workflowsGet, {
   payload: WorkflowRunGetInput,
   success: WorkflowRunDetail,
+  error: Schema.Union([WorkflowRequestError, EnvironmentAuthorizationError]),
+});
+
+const WsWorkflowsAboutRpc = Rpc.make(WS_METHODS.workflowsAbout, {
+  payload: WorkflowRunsAboutInput,
+  success: WorkflowRunsAbout,
   error: Schema.Union([WorkflowRequestError, EnvironmentAuthorizationError]),
 });
 
@@ -2469,46 +2505,6 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
     error: Schema.Union([ScheduledTaskError, EnvironmentAuthorizationError]),
   },
 );
-
-const BrainRpcError = Schema.Union([
-  BrainCredentialError,
-  BrainLimitError,
-  BrainEntryNotFoundError,
-  BrainStorageError,
-  EnvironmentAuthorizationError,
-]);
-
-/** The list now, then again after every change, an agent's included. */
-const WsBrainSubscribeRpc = Rpc.make(WS_METHODS.brainSubscribe, {
-  payload: BrainListInput,
-  success: BrainListResult,
-  error: BrainRpcError,
-  stream: true,
-});
-
-const WsBrainSaveRpc = Rpc.make(WS_METHODS.brainSave, {
-  payload: BrainSaveInput,
-  success: BrainEntry,
-  error: BrainRpcError,
-});
-
-const WsBrainSetEnabledRpc = Rpc.make(WS_METHODS.brainSetEnabled, {
-  payload: BrainSetEnabledInput,
-  success: BrainEntry,
-  error: BrainRpcError,
-});
-
-const WsBrainSetPinnedRpc = Rpc.make(WS_METHODS.brainSetPinned, {
-  payload: BrainSetPinnedInput,
-  success: BrainEntry,
-  error: BrainRpcError,
-});
-
-const WsBrainRemoveRpc = Rpc.make(WS_METHODS.brainRemove, {
-  payload: BrainRemoveInput,
-  success: Schema.Void,
-  error: BrainRpcError,
-});
 
 const CodeSymbolRpcError = Schema.Union([
   CodeSymbolProjectNotFoundError,
@@ -2605,11 +2601,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsIssueTrackersListRpc,
   WsIssueTrackersConnectRpc,
   WsIssueTrackersBindProjectRpc,
-  WsBrainSubscribeRpc,
-  WsBrainSaveRpc,
-  WsBrainSetEnabledRpc,
-  WsBrainSetPinnedRpc,
-  WsBrainRemoveRpc,
   WsCodeSymbolsSearchRpc,
   WsCodeSymbolsStatusRpc,
   WsCodeSymbolsRebuildRpc,
@@ -2645,6 +2636,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerGetSettingsRpc,
   WsServerReclaimDatabaseSpaceRpc,
   WsServerUpdateSettingsRpc,
+  WsServerUndoThemeChangeRpc,
   WsPeerLinksListRpc,
   WsPeerLinksNamesRpc,
   WsPeerLinksLinkRpc,
@@ -2666,6 +2658,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerImportAcpRegistrySessionRpc,
   WsServerDeleteAcpRegistrySessionRpc,
   WsServerListAcpRegistryProvidersRpc,
+  WsServerGetProviderRuntimeModeLimitsRpc,
   WsServerSetAcpRegistryProviderRpc,
   WsServerDisableAcpRegistryProviderRpc,
   WsServerLogoutAcpRegistryRpc,
@@ -2684,6 +2677,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,
   WsWorkflowsGetRpc,
+  WsWorkflowsAboutRpc,
   WsWorkflowsAnswerRpc,
   WsWorkflowsResumeRpc,
   WsWorkflowsCancelRpc,
@@ -2767,6 +2761,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkspaceScanFoldersRpc,
   WsWorkspaceTaskFolderRpc,
   WsWorkspaceAddTaskFolderRepositoryRpc,
+  WsWorkspaceLayoutCommandsRpc,
+  WsWorkspaceApproveLayoutCommandsRpc,
   WsFilesystemGetMetadataRpc,
   WsAgentSessionsScanRpc,
   WsAgentSessionsImportRpc,

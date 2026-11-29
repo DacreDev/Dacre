@@ -104,8 +104,17 @@ it("drops theme defaults from a client's settings patch", () => {
       defaultThemeSetAt: "2026-11-13T00:00:00.000Z",
       defaultAppearance: "dark",
       defaultAppearanceSetAt: "2026-11-13T00:00:00.000Z",
+      defaultLook: { accentColor: "violet" },
+      defaultLookSetAt: "2026-11-13T00:00:00.000Z",
     }),
   ).toEqual({ newWorktreesStartFromOrigin: false });
+});
+
+it("drops a look option from a newer server instead of failing the snapshot", () => {
+  expect(
+    decodeServerSettings({ defaultLook: { surfaceStyle: "future-style", accentColor: "teal" } })
+      .defaultLook,
+  ).toEqual({ accentColor: "teal" });
 });
 
 describe("storage cleanup settings", () => {

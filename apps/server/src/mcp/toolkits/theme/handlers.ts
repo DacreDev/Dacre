@@ -1,7 +1,8 @@
-import { OrchestratorMcpFailure } from "@dacre/contracts";
+import { OrchestratorMcpFailure, ServerSettingsError } from "@dacre/contracts";
 import { THEME_GUIDE } from "@dacre/shared/themeCss";
 import { MOBILE_THEME_IDS } from "@dacre/shared/themePalettes";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as EnvironmentTheme from "../../../environmentTheme.ts";
 import * as ThreadCommandExecutor from "../../../orchestration-v2/ThreadCommandExecutor.ts";
@@ -9,6 +10,8 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import { unavailable } from "../../threadAccess.ts";
 import { ThemeToolkit } from "./tools.ts";
+
+const isServerSettingsError = Schema.is(ServerSettingsError);
 
 export const layer = McpToolAccess.toLayer(ThemeToolkit, {
   dacre_theme_read: McpToolAccess.reads(({ themeId }) =>
@@ -43,18 +46,21 @@ export const layer = McpToolAccess.toLayer(ThemeToolkit, {
       };
     }),
   ),
-  dacre_theme_set: McpToolAccess.writesEnvironment(({ themeId, theme, appearance }, check) =>
+  dacre_theme_set: McpToolAccess.writesEnvironment((params, check) =>
     Effect.gen(function* () {
+      const { themeId, theme, appearance, ...look } = params;
+      const options = Object.keys(look).length > 0 ? { look } : {};
       const input =
         themeId !== undefined
-          ? { themeId, theme, appearance }
-          : theme === undefined && appearance !== undefined
-            ? { appearance }
+          ? { themeId, theme, appearance, ...options }
+          : theme === undefined && (appearance !== undefined || "look" in options)
+            ? { appearance, ...options }
             : undefined;
       if (input === undefined) {
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
-          message: "Give `themeId`, `appearance`, or both. `theme` needs a `themeId`.",
+          message:
+            "Give `themeId`, `appearance`, or an appearance option. `theme` needs a `themeId`.",
         });
       }
       const scope = yield* McpInvocationContext.McpInvocationContext;
@@ -63,19 +69,30 @@ export const layer = McpToolAccess.toLayer(ThemeToolkit, {
       const set = Effect.gen(function* () {
         // The turn may have ended, or the thread's modes changed, while this waited for the lock.
         yield* check;
-        yield* themes.apply(input).pipe(
+        const { replaced } = yield* themes.apply(input).pipe(
           Effect.catchTags({
             EnvironmentThemeRefusedError: (error) =>
               Effect.fail(
                 new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
               ),
-            EnvironmentThemeNotSelectedError: () => Effect.fail(unavailable()),
+            // A managed policy's lock says who manages the setting; other failures say nothing.
+            EnvironmentThemeNotSelectedError: ({ cause }) =>
+              Effect.fail(
+                isServerSettingsError(cause) && cause.operation === "write-managed-setting"
+                  ? new OrchestratorMcpFailure({
+                      code: "capability_denied",
+                      message: cause.message,
+                    })
+                  : unavailable(),
+              ),
           }),
         );
         return {
           ...(themeId === undefined ? {} : { themeId }),
           ...(appearance === undefined ? {} : { appearance }),
+          ...look,
           published: theme !== undefined,
+          replaced,
         };
       });
       return yield* scope.thread === undefined

@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 
 import {
   type DefaultAppearancePreference,
+  type DefaultLookPreference,
   EnvironmentTheme,
   type ServerSettingsError,
   EnvironmentThemeFile,
@@ -36,6 +37,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import { lock } from "proper-lockfile";
 
 import * as ServerConfig from "./config.ts";
 import * as ServerSettings from "./serverSettings.ts";
@@ -69,6 +71,26 @@ interface PublishedThemes {
   readonly themes: ReadonlyArray<EnvironmentTheme>;
 }
 
+/** A theme file a set replaced, kept so a client's Undo can put it back. */
+interface ReplacedTheme {
+  readonly setAt: string;
+  readonly themeId: string;
+  readonly previous: string;
+  readonly written: string;
+}
+
+/** The newest replaced files, within the size the published set may take. */
+function keptForUndo(entries: ReadonlyArray<ReplacedTheme>): ReadonlyArray<ReplacedTheme> {
+  const kept: Array<ReplacedTheme> = [];
+  let size = 0;
+  for (const entry of entries.toReversed()) {
+    size += entry.previous.length + entry.written.length;
+    if (size > MAX_THEME_TOTAL_BYTES) break;
+    kept.unshift(entry);
+  }
+  return kept;
+}
+
 const INVALID_ID =
   "is not a valid theme id. Use lowercase letters, digits, and hyphens, and not a built-in name.";
 const NOT_PUBLISHED = "could not be published. The themes directory may be full or not writable.";
@@ -89,11 +111,54 @@ export class EnvironmentThemeRefusedError extends Schema.TaggedError<Environment
   }
 }
 
+/**
+ * Hold through the settings write so CLI and server publishers share one catalog snapshot.
+ * Returns a guard that skips a rollback once a stalled holder has lost the lock to another.
+ */
+export const acquireThemePublishLock = Effect.fn("EnvironmentTheme.acquirePublishLock")(function* (
+  themesDir: string,
+  themeId: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs
+    .makeDirectory(themesDir, { recursive: true })
+    .pipe(
+      Effect.mapError(
+        (cause) => new EnvironmentThemeRefusedError({ themeId, problem: NOT_PUBLISHED, cause }),
+      ),
+    );
+  let compromised = false;
+  yield* Effect.acquireRelease(
+    Effect.tryPromise({
+      try: () =>
+        lock(themesDir, {
+          lockfilePath: NodePath.join(themesDir, ".dacre-theme-publish.lock"),
+          stale: 60_000,
+          onCompromised: () => {
+            compromised = true;
+          },
+        }),
+      catch: (cause) =>
+        new EnvironmentThemeRefusedError({
+          themeId,
+          problem:
+            (cause as { code?: unknown } | null)?.code === "ELOCKED"
+              ? "could not be published because the themes directory is busy. Try again."
+              : NOT_PUBLISHED,
+          cause,
+        }),
+    }),
+    (release) => Effect.promise(() => release().catch(() => undefined)),
+  );
+  return (rollback: Effect.Effect<void>) =>
+    Effect.suspend(() => (compromised ? Effect.void : rollback));
+});
+
 /** The settings write that makes a theme or mode the default failed. */
 export class EnvironmentThemeNotSelectedError extends Schema.TaggedError<EnvironmentThemeNotSelectedError>()(
   "EnvironmentThemeNotSelectedError",
   {
-    /** Absent when only the appearance was set. */
+    /** Absent when no theme was set. */
     themeId: Schema.optional(Schema.String),
     cause: Schema.Defect(),
   },
@@ -122,9 +187,9 @@ export class EnvironmentThemeService extends Context.Service<
     >;
 
     /**
-     * Makes `themeId` the environment theme and `appearance` its mode, so connected clients
-     * switch to them. With `theme`, first publishes that file under the id, replacing one already
-     * there.
+     * Makes `themeId` the environment theme, `appearance` its mode and `look` its appearance
+     * options, so connected clients switch to them. With `theme`, first publishes that file under
+     * the id, replacing one already there; `replaced` says so, and `undo` can put it back.
      */
     readonly apply: (
       input:
@@ -132,9 +197,22 @@ export class EnvironmentThemeService extends Context.Service<
             readonly themeId: string;
             readonly theme?: EnvironmentThemeFile | undefined;
             readonly appearance?: Exclude<DefaultAppearancePreference, ""> | undefined;
+            readonly look?: DefaultLookPreference | undefined;
           }
-        | { readonly appearance: Exclude<DefaultAppearancePreference, ""> },
-    ) => Effect.Effect<void, EnvironmentThemeRefusedError | EnvironmentThemeNotSelectedError>;
+        | {
+            readonly appearance?: Exclude<DefaultAppearancePreference, ""> | undefined;
+            readonly look?: DefaultLookPreference | undefined;
+          },
+    ) => Effect.Effect<
+      { readonly replaced: boolean },
+      EnvironmentThemeRefusedError | EnvironmentThemeNotSelectedError
+    >;
+
+    /**
+     * Puts back the theme files that sets from `since` onward replaced, unless something changed
+     * them again since. Succeeds with the ids it put back.
+     */
+    readonly undo: (since: string) => Effect.Effect<ReadonlyArray<string>>;
 
     /** Subscribes before reading to retain changes during connection. */
     readonly streamChanges: Stream.Stream<ReadonlyArray<EnvironmentTheme>>;
@@ -369,9 +447,26 @@ const make = Effect.gen(function* () {
 
   // One publish at a time: they share a staging path, and each one checks what is served after it.
   const publishSemaphore = yield* Semaphore.make(1);
+  const replacedThemes = yield* Ref.make<ReadonlyArray<ReplacedTheme>>([]);
 
-  /** Callers hold `publishSemaphore`. Succeeds with the effect that undoes this publish. */
+  const themePath = (themeId: string) => `${environmentThemesDir}/${themeId}${THEME_FILE_SUFFIX}`;
+  /** Callers hold `publishSemaphore` and the publish lock. */
+  const replaceThemeFile = (themeId: string, next: string) => {
+    const destination = themePath(themeId);
+    // The watcher reads only .json names, so it never sees a half-written file.
+    const staging = `${destination}.staging-${process.pid}`;
+    // Exclusive create: a link left at the staging path is removed, never written through.
+    return fs.remove(staging, { force: true }).pipe(
+      Effect.andThen(fs.writeFileString(staging, next, { flag: "wx" })),
+      Effect.andThen(fs.rename(staging, destination)),
+      Effect.tapError(() => fs.remove(staging, { force: true }).pipe(Effect.ignore)),
+    );
+  };
 
+  /**
+   * Callers hold `publishSemaphore`. Succeeds with the effect that undoes this publish, the file
+   * it replaced, and what it wrote.
+   */
   const publish = Effect.fnUntraced(function* (themeId: string, file: EnvironmentThemeFile) {
     if (UNPUBLISHABLE_THEME_IDS.has(themeId)) {
       return yield* new EnvironmentThemeRefusedError({ themeId, problem: INVALID_ID });
@@ -401,16 +496,11 @@ const make = Effect.gen(function* () {
       });
     }
 
-    const destination = `${environmentThemesDir}/${themeId}${THEME_FILE_SUFFIX}`;
-    // The watcher reads only .json names, so it never sees a half-written file.
-    const staging = `${destination}.staging-${process.pid}`;
-    // Exclusive create: a link left at the staging path is removed, never written through.
-    const replace = (next: string) =>
-      fs.remove(staging, { force: true }).pipe(
-        Effect.andThen(fs.writeFileString(staging, next, { flag: "wx" })),
-        Effect.andThen(fs.rename(staging, destination)),
-        Effect.tapError(() => fs.remove(staging, { force: true }).pipe(Effect.ignore)),
-      );
+    const whileLocked = yield* acquireThemePublishLock(environmentThemesDir, themeId).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+    );
+    const destination = themePath(themeId);
+    const replace = (next: string) => replaceThemeFile(themeId, next);
 
     // The guarded reader does not block on a FIFO and does not follow a symlink.
     const previous = Option.fromNullOr(readThemeFileGuarded(destination, MAX_THEME_FILE_BYTES));
@@ -426,10 +516,9 @@ const make = Effect.gen(function* () {
     const revert = Option.match(previous, {
       onNone: () => fs.remove(destination, { force: true }),
       onSome: replace,
-    }).pipe(Effect.ignore, Effect.andThen(refresh), Effect.asVoid);
+    }).pipe(Effect.ignore, whileLocked, Effect.andThen(refresh), Effect.asVoid);
 
-    yield* fs.makeDirectory(environmentThemesDir, { recursive: true }).pipe(
-      Effect.andThen(replace(contents)),
+    yield* replace(contents).pipe(
       Effect.mapError(
         (cause) => new EnvironmentThemeRefusedError({ themeId, problem: NOT_PUBLISHED, cause }),
       ),
@@ -437,7 +526,9 @@ const make = Effect.gen(function* () {
     // The reader stops at its count and size limits, so this file can go unserved, or it can
     // push another theme out. Both count as a failed publish.
     const served = new Set((yield* refresh).themes.map((theme) => theme.id));
-    if (served.has(themeId) && servedBefore.every((id) => served.has(id))) return revert;
+    if (served.has(themeId) && servedBefore.every((id) => served.has(id))) {
+      return { revert, previous, written: contents };
+    }
     yield* revert;
     return yield* new EnvironmentThemeRefusedError({ themeId, problem: NOT_PUBLISHED });
   });
@@ -447,30 +538,33 @@ const make = Effect.gen(function* () {
   )(function* (input) {
     const themeId = "themeId" in input ? input.themeId : undefined;
     const theme = "theme" in input ? input.theme : undefined;
-    const { appearance } = input;
+    const { appearance, look } = input;
     if (themeId !== undefined && !isEnvironmentThemeId(themeId)) {
       return yield* new EnvironmentThemeRefusedError({ themeId, problem: INVALID_ID });
     }
-    // Timestamps make clients apply a set again when its value did not change. Theme and
-    // appearance have one each, so setting one does not undo a later local choice of the other.
+    // Timestamps make clients apply a set again when its value did not change. Theme, appearance
+    // and look have one each, so setting one does not undo a later local choice of another.
     // The stock theme is an empty default with a set time, which clients adopt as stock.
     const defaultTheme = themeId === MOBILE_DEFAULT_THEME_ID ? "" : themeId;
-    const select = Effect.gen(function* () {
-      const setAt = DateTime.formatIso(yield* DateTime.now);
-      yield* settings
+    const select = (setAt: string) =>
+      settings
         .updateSettings({
           ...(defaultTheme === undefined ? {} : { defaultTheme, defaultThemeSetAt: setAt }),
           ...(appearance === undefined
             ? {}
             : { defaultAppearance: appearance, defaultAppearanceSetAt: setAt }),
+          ...(look === undefined ? {} : { defaultLook: look, defaultLookSetAt: setAt }),
         })
-        .pipe(Effect.mapError((cause) => new EnvironmentThemeNotSelectedError({ themeId, cause })));
-    });
+        .pipe(
+          Effect.as({ replaced: false }),
+          Effect.mapError((cause) => new EnvironmentThemeNotSelectedError({ themeId, cause })),
+        );
     // One at a time, so a selection never sees a file that a failed publish then takes back.
     // If the theme cannot be selected, the file it replaced comes back.
-    yield* publishSemaphore.withPermits(1)(
+    return yield* publishSemaphore.withPermits(1)(
       Effect.gen(function* () {
-        if (themeId === undefined) return yield* select;
+        const setAt = DateTime.formatIso(yield* DateTime.now);
+        if (themeId === undefined) return yield* select(setAt);
         if (theme === undefined) {
           const known = [...MOBILE_THEME_IDS, ...(yield* refresh).themes.map(({ id }) => id)];
           if (!known.includes(themeId)) {
@@ -480,10 +574,52 @@ const make = Effect.gen(function* () {
               known,
             });
           }
-          return yield* select;
+          return yield* select(setAt);
         }
-        const revert = yield* publish(themeId, theme);
-        yield* select.pipe(Effect.tapError(() => revert));
+        const published = yield* publish(themeId, theme);
+        yield* select(setAt).pipe(Effect.tapError(() => published.revert));
+        if (Option.isNone(published.previous)) return { replaced: false };
+        const previous = published.previous.value;
+        yield* Ref.update(replacedThemes, (entries) =>
+          keptForUndo([...entries, { setAt, themeId, previous, written: published.written }]),
+        );
+        return { replaced: true };
+      }).pipe(Effect.scoped),
+    );
+  });
+
+  const undo: EnvironmentThemeService["Service"]["undo"] = Effect.fn(
+    "EnvironmentThemeService.undo",
+  )(function* (since) {
+    return yield* publishSemaphore.withPermits(1)(
+      Effect.gen(function* () {
+        const entries = yield* Ref.get(replacedThemes);
+        const undone = entries.filter((entry) => entry.setAt >= since);
+        yield* Ref.set(
+          replacedThemes,
+          entries.filter((entry) => entry.setAt < since),
+        );
+        const restored: Array<string> = [];
+        for (const themeId of new Set(undone.map((entry) => entry.themeId))) {
+          const sets = undone.filter((entry) => entry.themeId === themeId);
+          // A later edit, by hand or by the CLI, wins over the Undo.
+          const current = readThemeFileGuarded(themePath(themeId), MAX_THEME_FILE_BYTES);
+          if (current !== sets.at(-1)?.written) continue;
+          const putBack = yield* acquireThemePublishLock(environmentThemesDir, themeId).pipe(
+            Effect.andThen(replaceThemeFile(themeId, sets[0]!.previous)),
+            Effect.provideService(FileSystem.FileSystem, fs),
+            Effect.scoped,
+            Effect.as(true),
+            Effect.catch((cause) =>
+              Effect.logWarning("could not put back a replaced theme", { themeId, cause }).pipe(
+                Effect.as(false),
+              ),
+            ),
+          );
+          if (putBack) restored.push(themeId);
+        }
+        if (restored.length > 0) yield* refresh;
+        return restored;
       }),
     );
   });
@@ -510,6 +646,7 @@ const make = Effect.gen(function* () {
     current: Effect.map(refresh, (state) => state.themes),
     read,
     apply,
+    undo,
     get streamChanges() {
       return Stream.unwrap(
         Effect.gen(function* () {

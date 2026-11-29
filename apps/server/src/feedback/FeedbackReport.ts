@@ -169,6 +169,7 @@ export const DA_CLI_COMMANDS: ReadonlyArray<string> = [
   "dacre workflow resume",
   "dacre workflow cancel",
   "dacre workflow signal",
+  "dacre workflow withdraw",
   "dacre workflow questions",
   "dacre workflow hooks",
   "dacre workflow store",

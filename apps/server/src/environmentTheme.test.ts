@@ -1,5 +1,6 @@
 import {
   DEFAULT_SERVER_SETTINGS,
+  type DefaultLookPreference,
   EnvironmentThemeFile,
   ServerSettingsError,
   THEME_CSS_MAX_LENGTH,
@@ -7,6 +8,7 @@ import {
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@dacre/shared/HostProcess";
 import { assert, describe, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -16,6 +18,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
@@ -47,6 +50,12 @@ const SHARED_THEME: EnvironmentThemeFile = {
 /** The settings mock refuses to make this theme the default, as a managed policy can. */
 const REFUSED_THEME_ID = "refused";
 
+interface Selected {
+  readonly theme?: string;
+  readonly appearance?: string;
+  readonly look?: DefaultLookPreference;
+}
+
 const withEnvironmentThemes = <A, E>(
   seeds: Readonly<Record<string, string>>,
   body: Effect.Effect<
@@ -59,8 +68,8 @@ const withEnvironmentThemes = <A, E>(
     | Scope.Scope
   >,
   options: {
-    /** Receives each theme and appearance the service makes the environment default. */
-    selected?: Array<{ readonly theme?: string; readonly appearance?: string }>;
+    /** Receives each theme, appearance, and look the service makes the environment default. */
+    selected?: Array<Selected>;
     wrapFileSystem?: (fs: FileSystem.FileSystem) => FileSystem.FileSystem;
   } = {},
 ) =>
@@ -94,6 +103,7 @@ const withEnvironmentThemes = <A, E>(
                         ...(patch.defaultAppearance === undefined
                           ? {}
                           : { appearance: patch.defaultAppearance }),
+                        ...(patch.defaultLook === undefined ? {} : { look: patch.defaultLook }),
                       });
                       return DEFAULT_SERVER_SETTINGS;
                     }),
@@ -595,7 +605,7 @@ describe("environment theme", () => {
   );
 
   it.effect("publishes and selects a theme, and refuses unsafe CSS and unknown ids", () => {
-    const selected: Array<{ readonly theme?: string; readonly appearance?: string }> = [];
+    const selected: Array<Selected> = [];
     return withEnvironmentThemes(
       {},
       Effect.gen(function* () {
@@ -643,7 +653,7 @@ describe("environment theme", () => {
   });
 
   it.effect("switches back to the stock theme after selecting another", () => {
-    const selected: Array<{ readonly theme?: string; readonly appearance?: string }> = [];
+    const selected: Array<Selected> = [];
     return withEnvironmentThemes(
       {},
       Effect.gen(function* () {
@@ -655,6 +665,64 @@ describe("environment theme", () => {
       { selected },
     );
   });
+
+  it.effect("sets appearance options, and Undo puts back the theme files the sets replaced", () => {
+    const selected: Array<Selected> = [];
+    const version = (name: string): EnvironmentThemeFile => ({ ...NIGHTFALL_THEME, name });
+    return withEnvironmentThemes(
+      { "look.json": encodeThemeFile(version("First")) },
+      Effect.gen(function* () {
+        const themes = yield* EnvironmentTheme.EnvironmentThemeService;
+        const served = Effect.map(themes.current, (all) => all.map((theme) => theme.name));
+        const firstSet = DateTime.formatIso(yield* DateTime.now);
+        const replaced = yield* themes.apply({
+          themeId: "look",
+          theme: version("Second"),
+          look: { accentColor: "violet", interfaceDensity: "compact" },
+        });
+        assert.deepEqual(replaced, { replaced: true });
+        yield* TestClock.adjust("1 second");
+        const secondSet = DateTime.formatIso(yield* DateTime.now);
+        yield* themes.apply({ themeId: "look", theme: version("Third") });
+        assert.deepEqual(yield* themes.apply({ look: { chatWidth: "wide" } }), {
+          replaced: false,
+        });
+        assert.deepEqual(selected, [
+          { theme: "look", look: { accentColor: "violet", interfaceDensity: "compact" } },
+          { theme: "look" },
+          { look: { chatWidth: "wide" } },
+        ]);
+
+        // An Undo covers the sets from its own onward, back to the file before the first of them.
+        assert.deepEqual(yield* themes.undo(secondSet), ["look"]);
+        assert.deepEqual(yield* served, ["Second"]);
+        yield* TestClock.adjust("1 second");
+        yield* themes.apply({ themeId: "look", theme: version("Third") });
+        assert.deepEqual(yield* themes.undo(firstSet), ["look"]);
+        assert.deepEqual(yield* served, ["First"]);
+        assert.deepEqual(yield* themes.undo(firstSet), []);
+      }),
+      { selected },
+    );
+  });
+
+  it.effect("leaves a theme file that changed after the set an Undo covers", () =>
+    withEnvironmentThemes(
+      { "look.json": encodeThemeFile(NIGHTFALL_THEME) },
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { environmentThemesDir } = yield* ServerConfig.ServerConfig;
+        const themes = yield* EnvironmentTheme.EnvironmentThemeService;
+        const since = DateTime.formatIso(yield* DateTime.now);
+        yield* themes.apply({ themeId: "look", theme: { ...NIGHTFALL_THEME, name: "Agent" } });
+        const edited = encodeThemeFile({ ...NIGHTFALL_THEME, name: "By hand" });
+        yield* fs.writeFileString(`${environmentThemesDir}/look.json`, edited);
+
+        assert.deepEqual(yield* themes.undo(since), []);
+        assert.strictEqual(yield* fs.readFileString(`${environmentThemesDir}/look.json`), edited);
+      }),
+    ),
+  );
 
   it.effect(
     "reports the image beside a theme as its background, with a new revision per file",

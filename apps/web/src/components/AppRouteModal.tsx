@@ -1,7 +1,15 @@
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { T, useGT } from "gt-react";
 import { XIcon } from "lucide-react";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { getCommandPaletteOpener } from "../commandPaletteStore";
 import { useNativeTitlebarHeight } from "../lib/windowControlsOverlay";
@@ -11,15 +19,17 @@ import { GlobalVoiceInputIndicator } from "./chat/GlobalVoiceInputIndicator";
 import { useThemeEditorStore } from "./settings/themeEditorStore";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogPopup } from "./ui/dialog";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
+import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 /** Settings and Usage own their shortcuts inside `[data-app-modal]` and return to the opener. */
 export function AppRouteModal({
   label,
+  actionsRef,
   children,
   variant = "app",
 }: {
   label: string;
+  actionsRef?: RefObject<DialogPrimitive.Root.Actions | null>;
   children: ReactNode;
   variant?: "app" | "app-panel";
 }) {
@@ -61,6 +71,7 @@ export function AppRouteModal({
   return (
     <Dialog
       open={open}
+      actionsRef={actionsRef}
       // The floating editor lives outside this route and needs focus while editing.
       modal={!themeEditorOpen}
       // Portaled layers outside this tree (toasts, Clerk, confirm dialogs) are not backdrop presses.
@@ -117,6 +128,10 @@ export function AppRouteModal({
           onPointerDown: (event) => {
             backdropPressRef.current = event.target === event.currentTarget;
           },
+          // A press released inside the popup still clicks the viewport, their common ancestor.
+          onPointerUp: (event) => {
+            if (event.target !== event.currentTarget) backdropPressRef.current = false;
+          },
           onClick: (event) => {
             if (backdropPressRef.current && event.target === event.currentTarget) setOpen(false);
             backdropPressRef.current = false;
@@ -143,20 +158,14 @@ function blurFocusedWithin(container: HTMLElement | null) {
 export function AppRouteModalClose() {
   const gt = useGT();
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <DialogClose
-            aria-label={gt("Close")}
-            render={<Button size="icon-sm" variant="ghost" />}
-          />
-        }
-      >
-        <XIcon />
-      </TooltipTrigger>
-      <TooltipPopup side="bottom">
-        <T>Close (Esc)</T>
-      </TooltipPopup>
-    </Tooltip>
+    <SharedTooltipTrigger
+      render={
+        <DialogClose aria-label={gt("Close")} render={<Button size="icon-sm" variant="ghost" />} />
+      }
+      label={<T>Close (Esc)</T>}
+      side="bottom"
+    >
+      <XIcon />
+    </SharedTooltipTrigger>
   );
 }

@@ -61,7 +61,7 @@ is available. Dacre checks Google's CLI release channel while provider update ch
 are enabled. Installing or reinstalling also checks that channel. Updates keep
 your profile and existing runtime available if the new release fails validation.
 
-Dacre needs Antigravity 1.5 or newer and recommends 1.5.12 or newer. Sessions do not
+Dacre needs Antigravity 1.5.1 or newer and recommends 1.5.12 or newer. Sessions do not
 start on an older runtime: update the managed runtime here, or update the executable
 a custom binary path or `PATH` points at. You may need to sign in again after
 updating from a runtime older than 1.5. Threads already running finish with their
@@ -153,9 +153,8 @@ Dacre does not support Antigravity goal status, pause, resume, or clear commands
 
 ## Check access and troubleshoot
 
-Open **Usage > Limits** to see the remaining Gemini and shared Claude/GPT allowances
-for Google sign-ins. Each group has separate five-hour and weekly limits and reset
-times. Limits refresh with provider status and include usage outside Dacre.
+Dacre does not read your Google account's Antigravity allowances. **Usage** shows
+tokens and cost from Antigravity's local history.
 
 A server restart keeps your Google sign-in. The provider shows the saved account
 until a session, a refresh, or a sign-out reports something new.

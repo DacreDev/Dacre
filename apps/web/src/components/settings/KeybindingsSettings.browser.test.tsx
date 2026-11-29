@@ -230,9 +230,28 @@ it("Esc in the keybindings search clears the query without closing Settings", as
   expect(search.element().getAttribute("type")).toBe("text");
 
   await userEvent.keyboard("{Escape}");
-
   await expect.element(search).toHaveValue("");
+  await expect.element(search).toHaveFocus();
+
+  await act(() =>
+    search.element().dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        repeat: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
+  await expect.element(search).toHaveValue("");
+  await expect.element(search).toHaveFocus();
   expect(onOpenChange).not.toHaveBeenCalled();
+
+  await search.fill("sidebar");
+  await userEvent.keyboard("{Shift>}{Escape}{/Shift}");
+  await expect.element(search).toHaveValue("sidebar");
+  await expect.element(search).toHaveFocus();
+  expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything());
 });
 
 it("re-enables Save when a When editor closes on an expression it could not parse", async () => {
@@ -354,3 +373,50 @@ it("filters actions and allows additional shortcuts for assigned commands", asyn
     .element(screen.getByRole("combobox", { name: "Command", exact: true }))
     .toHaveTextContent("Composer: Cycle Host");
 });
+
+// The table hides bindings whose `when` rules out this platform, so each platform lists its own
+// Previous terminal key; Previous tab covers the modifiers that binding leaves out.
+it.each([
+  {
+    name: "macOS",
+    platform: "MacIntel",
+    pills: [
+      { command: "Previous terminal", shortcut: "⇧⌘[", keys: ["⇧", "⌘", "["] },
+      { command: "Previous tab", shortcut: "⌃⇧Tab", keys: ["⌃", "⇧", "Tab"] },
+      { command: "Edit last queued message", shortcut: "⌥Up", keys: ["⌥", "Up"] },
+      { command: "Focus next workspace area", shortcut: "F6", keys: ["F6"] },
+    ],
+  },
+  {
+    name: "Linux",
+    platform: "Linux x86_64",
+    pills: [
+      { command: "Previous terminal", shortcut: "Ctrl+Alt+[", keys: ["Ctrl", "Alt", "["] },
+      { command: "Previous tab", shortcut: "Ctrl+Shift+Tab", keys: ["Ctrl", "Shift", "Tab"] },
+      { command: "Edit last queued message", shortcut: "Alt+Up", keys: ["Alt", "Up"] },
+      { command: "Focus next workspace area", shortcut: "F6", keys: ["F6"] },
+    ],
+  },
+])(
+  "renders platform modifier symbols and formatted key labels in shortcut pills on $name",
+  async ({ platform, pills }) => {
+    using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    await using screen = await render(<KeybindingsSettingsPanel />);
+    const search = screen.getByRole("searchbox", { name: "Search keybindings" });
+
+    for (const { command, shortcut, keys } of pills) {
+      // Rows mount their edit button once near the viewport; filtering brings each one up.
+      await userEvent.fill(search, command);
+      const button = screen.getByRole("button", {
+        name: `Edit shortcut for ${command}: ${shortcut}`,
+        exact: true,
+      });
+      await expect.element(button).toBeVisible();
+      const kbdTexts = Array.from(
+        button.element().querySelectorAll('[data-slot="kbd"]'),
+        (el) => el.textContent,
+      );
+      expect(kbdTexts).toEqual(keys);
+    }
+  },
+);

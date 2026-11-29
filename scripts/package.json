@@ -9,13 +9,14 @@
   },
   "dependencies": {
     "@dacre/contracts": "workspace:*",
+    "@dacre/provider-testing": "workspace:*",
     "@dacre/shared": "workspace:*",
     "@dacre/tailscale": "workspace:*",
     "@e2e-dev/web": "0.15.5",
     "@effect/platform-node": "catalog:",
     "@electron/asar": "^4.3.2",
     "@electron/osx-sign": "2.7.0",
-    "e2e": "0.23.0",
+    "e2e": "0.24.0",
     "effect": "catalog:",
     "playwright-core": "1.64.1",
     "plist": "catalog:"

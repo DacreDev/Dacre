@@ -152,10 +152,11 @@ const templatesCommand = Command.make("templates", {
       if (profile._tag === "Invalid") {
         return yield* new CliError.UserError({ cause: document, userMessage: profile.reason });
       }
+      const outputDir = yield* expandHomePath(directory);
       const files = [
-        [path.join(directory, "windows", "dacre.admx"), windowsAdmx()],
-        [path.join(directory, "windows", "en-US", "dacre.adml"), windowsAdml()],
-        [path.join(directory, "macos", "dacre.mobileconfig"), profile.profile],
+        [path.join(outputDir, "windows", "dacre.admx"), windowsAdmx()],
+        [path.join(outputDir, "windows", "en-US", "dacre.adml"), windowsAdml()],
+        [path.join(outputDir, "macos", "dacre.mobileconfig"), profile.profile],
       ] as const;
       for (const [file, contents] of files) {
         yield* fs.makeDirectory(path.dirname(file), { recursive: true });

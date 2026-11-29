@@ -618,6 +618,7 @@ function ThreadSurfacePane({
         }
       }}
       onCloseSurface={close}
+      onCloseSelectedSurfaces={close}
       onOpenInMainView={openInMainView}
       onRenameDevice={(id, title) =>
         useRightPanelStore.getState().renameDevice(threadRef, id, title)

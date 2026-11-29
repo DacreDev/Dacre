@@ -5,7 +5,11 @@ import {
   resolvePullRequestReviewAnchor,
   type PullRequestAnchor,
 } from "@dacre/shared/pullRequestAnchor";
-import { usePullRequestDetail, pullRequestRefKey } from "./usePullRequestDetail";
+import {
+  internPullRequestReference,
+  usePullRequestDetail,
+  pullRequestRefKey,
+} from "./usePullRequestDetail";
 import { PullRequestDetailCrumbs } from "./PullRequestDetailCrumbs";
 import { PullRequestTitleEditor } from "./PullRequestTitleEditor";
 import { PullRequestBaseBranch } from "./PullRequestBaseBranch";
@@ -80,6 +84,7 @@ import { isCommandPaletteOpen } from "~/commandPaletteBus";
 import { resolveShortcutCommand, type ShortcutMatchContext } from "~/keybindings";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import {
+  prepareDraftCheckout,
   usePullRequestDefaultMergeMethodResolver,
   writeHandoffToComposer,
 } from "./usePullRequestActions";
@@ -108,7 +113,9 @@ import { Alert, AlertAction, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { toastManager } from "../ui/toast";
-import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
+import { TooltipProvider } from "../ui/tooltip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { PullRequestPrivateBadge } from "./PullRequestDetailLayout";
 import { PullRequestDetailGhost, PullRequestTimelineGhost } from "./PullRequestGhosts";
 import { PullRequestCopyableCode } from "./PullRequestCopyableCode";
@@ -296,15 +303,21 @@ function resolvePullRequestReference(
       };
 }
 
+// Takes the fields, not the detail: the detail is rebuilt whenever any of its queries changes
+// state, and a new context value re-renders every markdown block in the panel.
 function pullRequestMarkdownContext(
-  detail: Pick<PullRequestDetail, "provider" | "url" | "repository"> | null,
+  provider: string | null,
+  url: string | null,
+  repository: string | null,
   threadRef: ScopedThreadRef | null,
 ) {
   return {
-    extensions: pullRequestMarkdownExtensions(detail),
-    lineBreaks: sourceControlClients.find(detail?.provider ?? "")?.hardLineBreaks ?? false,
+    extensions: pullRequestMarkdownExtensions(
+      provider === null || url === null ? null : { provider, url },
+    ),
+    lineBreaks: sourceControlClients.find(provider ?? "")?.hardLineBreaks ?? false,
     threadRef,
-    repository: detail?.repository ?? null,
+    repository,
   };
 }
 
@@ -402,10 +415,8 @@ export function PullRequestDetailPanel({
   );
   const repositoryIdentity = project?.repositoryIdentity;
   const supportsThreadPullRequests = environmentConfigs.get(environmentId) !== undefined;
-  const reference = resolvePullRequestReference(
-    requestedReference,
-    repositoryIdentity,
-    supportsThreadPullRequests,
+  const reference = internPullRequestReference(
+    resolvePullRequestReference(requestedReference, repositoryIdentity, supportsThreadPullRequests),
   );
   const loadingCheckoutCommand = loadingPullRequestCheckoutCommand(reference, repositoryIdentity);
   const unavailableHostUrl = projectChangeRequestUrl(
@@ -448,6 +459,7 @@ export function PullRequestDetailPanel({
     sharedSummary,
     coreDetail,
     detail,
+    observedAt,
   } = usePullRequestDetail(environmentId, reference, matchingListEntry);
   const revealAnchor = parsePullRequestAnchor(revealUrl);
   const [selectedTab, setTab] = useState<PullRequestDetailTab>(
@@ -689,7 +701,12 @@ export function PullRequestDetailPanel({
       : (sourceControlClients.parseChangeRequestUrl(detail.url)?.link.repositoryUrl ?? null);
   const hostClient = sourceControlClients.get(detail?.provider);
   const openOnHostText = openOnHostLabel(hostClient, resolve);
-  const markdownContext = pullRequestMarkdownContext(detail, threadRef);
+  const markdownContext = pullRequestMarkdownContext(
+    detail?.provider ?? null,
+    detail?.url ?? null,
+    detail?.repository ?? null,
+    threadRef,
+  );
   const authorProfileUrl =
     detail?.author && repositoryUrl !== null
       ? hostClient.authorProfileUrl(detail.author.login, repositoryUrl)
@@ -740,10 +757,15 @@ export function PullRequestDetailPanel({
       : gt("Checking stack membership…");
   const activityPending = activityQuery.isPending && activity === null;
   const activityError = activity === null ? activityQuery.error : null;
+  // Reads only the refresh functions: the query views are new whenever a read starts or settles,
+  // and this goes to every comment's reaction bar and resolve button.
+  const { refresh: refreshDetailQuery } = detailQuery;
+  const { refresh: refreshActivityQuery } = activityQuery;
+  const { refresh: refreshNativeStack } = nativeStackQuery;
   const refreshDetail = () => {
-    detailQuery.refresh();
-    activityQuery.refresh();
-    nativeStackQuery.refresh();
+    refreshDetailQuery();
+    refreshActivityQuery();
+    refreshNativeStack();
   };
   const [refreshToken, setRefreshToken] = useState(0);
   const seenHeadKey = `${environmentId}:${pullRequestKey}`;
@@ -1159,13 +1181,21 @@ export function PullRequestDetailPanel({
       });
       return;
     }
-    const prepared = await prepareThread.run({
-      reference: handoffSummary.url,
-      mode,
-      threadId: opened.threadId,
-    });
+    const prepared = await prepareDraftCheckout(
+      opened.draftId,
+      projectRef,
+      prepareThread.run({
+        reference: handoffSummary.url,
+        mode,
+        threadId: opened.threadId,
+      }),
+    );
+    setHandoff(null);
+    if (prepared._tag === "Cancelled") {
+      toastManager.close(toastId);
+      return;
+    }
     if (prepared._tag === "Failure") {
-      setHandoff(null);
       toastManager.update(toastId, {
         type: "error",
         title: m(
@@ -1180,37 +1210,6 @@ export function PullRequestDetailPanel({
       });
       return;
     }
-    const pointed = await newThread(projectRef, {
-      branch: prepared.value.branch,
-      worktreePath: prepared.value.worktreePath,
-      envMode: prepared.value.worktreePath === null ? "local" : "worktree",
-    }).then(
-      (session) => session,
-      () => null,
-    );
-    if (pointed === null) {
-      setHandoff(null);
-      // Sending after failed rebinding would use the previous checkout.
-      toastManager.update(toastId, {
-        type: "error",
-        title: m(msg("Checked out, but the thread stayed where it was")),
-        description: m(
-          msg(
-            "The checkout is ready on `{branch}`. Point a thread at it from the branch picker, then ask again.",
-            { branch: prepared.value.branch },
-          ),
-        ),
-      });
-      return;
-    }
-    // The draft carries the pull request until its first send makes it a thread, which links it.
-    useComposerDraftStore.getState().setDraftThreadContext(pointed.draftId, {
-      checkoutPullRequest: {
-        url: prepared.value.pullRequest.url,
-        branch: prepared.value.branch,
-      },
-    });
-    setHandoff(null);
     if (task === null) {
       toastManager.update(
         toastId,
@@ -1241,9 +1240,7 @@ export function PullRequestDetailPanel({
       );
       return;
     }
-    // The task goes on the checkout draft: if the user typed into `opened` while the
-    // checkout ran, that is no longer the draft the user is looking at.
-    await openThreadWithTask(projectRef, task, pointed);
+    await openThreadWithTask(projectRef, task, opened);
     toastManager.update(
       toastId,
       prepared.value.isOnPullRequestHead
@@ -1793,6 +1790,12 @@ export function PullRequestDetailPanel({
     </span>
   ) : null;
 
+  // The summary renders every comment; these change with every query state, and a new handler
+  // would re-render that whole tree. They are only called from events.
+  const settleRevealStable = useStableCallback(settleReveal);
+  const startFixFindingStable = useStableCallback(startFixFinding);
+  const addCommentToChatStable = useStableCallback(addCommentToChat);
+
   if (detailQuery.isPending && !detail) {
     return (
       <PullRequestDetailGhost
@@ -1878,90 +1881,86 @@ export function PullRequestDetailPanel({
         </PullRequestDetailCrumbs>
         <div className="mt-2 mr-3 flex h-6 shrink-0 select-none items-center justify-end gap-1">
           {detail && context === "page" ? (
-            <TooltipProvider delay={150} closeDelay={150} timeout={400}>
-              <PullRequestThreadLinks
-                display="count"
-                environmentId={environmentId}
-                reference={reference}
-                url={detail.url}
-                threadRef={null}
-              />
-            </TooltipProvider>
+            <PullRequestThreadLinks
+              display="count"
+              environmentId={environmentId}
+              reference={reference}
+              url={detail.url}
+              threadRef={null}
+            />
           ) : null}
           {detail ? (
-            <TooltipProvider delay={150} closeDelay={150} timeout={400}>
-              <PullRequestActionsMenu
-                environmentId={environmentId}
-                reference={reference}
-                pullRequestKey={pullRequestKey}
-                detail={detail}
-                terminology={terminology}
-                threadRef={threadRef}
-                linkThreadRef={
-                  threadRef ??
-                  (typeof composerDraftTarget === "object" ? composerDraftTarget : null)
-                }
-                onOpenAsWorkspace={
-                  threadRef !== null && context !== "page" && scrollingWorkspaces
-                    ? () => openPullRequestWorkspace(threadRef, reference.number)
-                    : undefined
-                }
-                onThreadPickerOpenChange={setThreadPickerOpen}
-                refreshing={refreshing}
-                refreshFromHost={refreshFromHost}
-                timelineOrder={tab === "timeline" ? timelineOrder : null}
-                onToggleTimelineOrder={() =>
-                  setTimelineOrder((order) => (order === "newest" ? "oldest" : "newest"))
-                }
-                handoff={handoff}
-                attachesToComposer={attachTarget !== null}
-                askAboutPullRequest={askAboutPullRequest}
-                explainPullRequest={explainPullRequest}
-                canFixFindings={canFixFindings}
-                startFixFindings={startFixFindings}
-                handoffLabels={handoffLabels}
-                canWriteGuide={reviewGuidesEnabled && guideWriter.canWrite}
-                guideRunning={guideWriter.running}
-                guideWritten={guideWriter.data?.guide != null}
-                writeGuide={writeGuide}
-                pickableEnvironments={pickableEnvironments}
-                actingEnvironmentId={actingEnvironmentId}
-                onActingEnvironmentChange={(next) =>
-                  setActingScope({ pullRequestKey, environmentId: next })
-                }
-                can={can}
-                autoMergeArmed={autoMergeArmed}
-                showsDraftToggle={showsDraftToggle}
-                showsMergeNow={showsMergeNow}
-                showsAutoMerge={showsAutoMerge}
-                showsMergeMethods={showsMergeMethods}
-                allowedMergeMethods={allowedMergeMethods}
-                selectedMergeMethod={selectedMergeMethod}
-                onSelectMergeMethod={(method) => {
-                  setMergeMethod(method);
-                  setLastSelectedMergeMethod(method);
-                }}
-                showsDeleteBranch={showsDeleteBranch}
-                environmentConnected={environmentConnected}
-                canWriteSourceControl={canWriteSourceControl}
-                onMaintainerEditsSaved={refreshDetail}
-                confirmDeleteBranch={confirmDeleteBranch}
-                pendingAction={pendingAction}
-                perform={perform}
-                openOnHostText={openOnHostText}
-                copyReference={copyReference}
-                inlineConfirm={inlineConfirm}
-                showCheckout={context === "page"}
-                checkoutMenuItems={checkoutMenuItems}
-                onEditTitle={() => {
-                  scrollerByTab.current[tab]?.scrollTo({ top: 0 });
-                  setCondensedByTab((previous) => ({ ...previous, [tab]: false }));
-                  setTitleScope({ pullRequestKey, text: detail.title });
-                }}
-                repositoryUrl={repositoryUrl}
-                checkoutCommand={checkoutCommand}
-              />
-            </TooltipProvider>
+            <PullRequestActionsMenu
+              environmentId={environmentId}
+              reference={reference}
+              pullRequestKey={pullRequestKey}
+              detail={detail}
+              observedAt={observedAt}
+              terminology={terminology}
+              threadRef={threadRef}
+              linkThreadRef={
+                threadRef ?? (typeof composerDraftTarget === "object" ? composerDraftTarget : null)
+              }
+              onOpenAsWorkspace={
+                threadRef !== null && context !== "page" && scrollingWorkspaces
+                  ? () => openPullRequestWorkspace(threadRef, reference.number)
+                  : undefined
+              }
+              onThreadPickerOpenChange={setThreadPickerOpen}
+              refreshing={refreshing}
+              refreshFromHost={refreshFromHost}
+              timelineOrder={tab === "timeline" ? timelineOrder : null}
+              onToggleTimelineOrder={() =>
+                setTimelineOrder((order) => (order === "newest" ? "oldest" : "newest"))
+              }
+              handoff={handoff}
+              attachesToComposer={attachTarget !== null}
+              askAboutPullRequest={askAboutPullRequest}
+              explainPullRequest={explainPullRequest}
+              canFixFindings={canFixFindings}
+              startFixFindings={startFixFindings}
+              handoffLabels={handoffLabels}
+              canWriteGuide={reviewGuidesEnabled && guideWriter.canWrite}
+              guideRunning={guideWriter.running}
+              guideWritten={guideWriter.data?.guide != null}
+              writeGuide={writeGuide}
+              pickableEnvironments={pickableEnvironments}
+              actingEnvironmentId={actingEnvironmentId}
+              onActingEnvironmentChange={(next) =>
+                setActingScope({ pullRequestKey, environmentId: next })
+              }
+              can={can}
+              autoMergeArmed={autoMergeArmed}
+              showsDraftToggle={showsDraftToggle}
+              showsMergeNow={showsMergeNow}
+              showsAutoMerge={showsAutoMerge}
+              showsMergeMethods={showsMergeMethods}
+              allowedMergeMethods={allowedMergeMethods}
+              selectedMergeMethod={selectedMergeMethod}
+              onSelectMergeMethod={(method) => {
+                setMergeMethod(method);
+                setLastSelectedMergeMethod(method);
+              }}
+              showsDeleteBranch={showsDeleteBranch}
+              environmentConnected={environmentConnected}
+              canWriteSourceControl={canWriteSourceControl}
+              onMaintainerEditsSaved={refreshDetail}
+              confirmDeleteBranch={confirmDeleteBranch}
+              pendingAction={pendingAction}
+              perform={perform}
+              openOnHostText={openOnHostText}
+              copyReference={copyReference}
+              inlineConfirm={inlineConfirm}
+              showCheckout={context === "page"}
+              checkoutMenuItems={checkoutMenuItems}
+              onEditTitle={() => {
+                scrollerByTab.current[tab]?.scrollTo({ top: 0 });
+                setCondensedByTab((previous) => ({ ...previous, [tab]: false }));
+                setTitleScope({ pullRequestKey, text: detail.title });
+              }}
+              repositoryUrl={repositoryUrl}
+              checkoutCommand={checkoutCommand}
+            />
           ) : null}
           {onClose ? (
             <Button
@@ -2002,19 +2001,18 @@ export function PullRequestDetailPanel({
                 <PullRequestActorLabel
                   actor={detail.author}
                   profileUrl={authorProfileUrl}
+                  threadRef={threadRef}
                   variant="avatar"
                   className="shrink-0"
                 />
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <span className="min-w-0 flex-1 truncate font-medium text-foreground">
-                        {detail.title}
-                      </span>
-                    }
-                  />
-                  <TooltipPopup side="top">{detail.title}</TooltipPopup>
-                </Tooltip>
+                <SharedTooltipTrigger
+                  render={
+                    <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+                      {detail.title}
+                    </span>
+                  }
+                  label={detail.title}
+                />
                 <span className="shrink-0">
                   <RelativeTime timestamp={detail.updatedAt} />
                 </span>
@@ -2056,7 +2054,11 @@ export function PullRequestDetailPanel({
                   }
                 />
                 <div className="flex min-h-5 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted-foreground">
-                  <PullRequestActorLabel actor={detail.author} profileUrl={authorProfileUrl} />
+                  <PullRequestActorLabel
+                    actor={detail.author}
+                    profileUrl={authorProfileUrl}
+                    threadRef={threadRef}
+                  />
                   <span className="shrink-0">
                     <RelativeTime timestamp={detail.updatedAt} />
                   </span>
@@ -2068,7 +2070,7 @@ export function PullRequestDetailPanel({
         </div>
 
         {unseenHeadSha !== undefined && shownHeadSha !== undefined ? (
-          <div className="px-4 pb-2">
+          <div className="col-span-2 px-4 pb-2">
             <Alert variant="warning">
               <TriangleAlertIcon />
               <AlertDescription>
@@ -2221,6 +2223,7 @@ export function PullRequestDetailPanel({
               ? {
                   host: {
                     url: unavailableHostUrl,
+                    threadRef,
                     openLabel: openOnHostLabel(
                       sourceControlClients.get(repositoryIdentity?.provider),
                       resolve,
@@ -2237,17 +2240,18 @@ export function PullRequestDetailPanel({
                   scrollerRef={scrollerRefs.summary}
                   readiness={readinessCard}
                   revealUrl={tab === "summary" ? revealUrl : undefined}
-                  onRevealSettled={settleReveal}
+                  onRevealSettled={settleRevealStable}
                   environmentId={environmentId}
                   threadRef={threadRef}
                   reference={reference}
                   detail={detail}
+                  observedAt={observedAt}
                   activityPending={activityPending}
                   activityError={activityError}
                   pendingFinding={handoff}
                   fixFindingLabel={handoffLabels.fixFinding}
-                  {...(canFixFindings ? { onFixFinding: startFixFinding } : {})}
-                  {...(attachTarget === null ? {} : { onAddToChat: addCommentToChat })}
+                  {...(canFixFindings ? { onFixFinding: startFixFindingStable } : {})}
+                  {...(attachTarget === null ? {} : { onAddToChat: addCommentToChatStable })}
                   onRefresh={refreshDetail}
                 />
               </div>
@@ -2331,6 +2335,7 @@ export function PullRequestDetailPanel({
                     toolbarContainer={codeToolbarContainer}
                     onAddToAgentSelection={addSelectionToAgent}
                     environmentId={environmentId}
+                    threadRef={threadRef}
                     reference={reference}
                     detail={detail}
                     selectedCommitOid={selectedCodeCommitOid}

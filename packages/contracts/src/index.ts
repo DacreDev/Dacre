@@ -76,7 +76,6 @@ export * from "./rpc.ts";
 export * from "./worktreeSetup.ts";
 export * from "./secretRequest.ts";
 export * from "./agentFeedback.ts";
-export * from "./brain.ts";
 export * from "./codeSymbols.ts";
 export * from "./secretReference.ts";
 export * from "./settingsSecretValue.ts";

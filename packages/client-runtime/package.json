@@ -147,6 +147,10 @@
       "types": "./src/authorization/index.ts",
       "default": "./src/authorization/index.ts"
     },
+    "./connect-device-notices": {
+      "types": "./src/connectDeviceNotices.ts",
+      "default": "./src/connectDeviceNotices.ts"
+    },
     "./environment": {
       "types": "./src/environment/index.ts",
       "default": "./src/environment/index.ts"
@@ -394,10 +398,6 @@
     "./state/issue-trackers": {
       "types": "./src/state/issueTrackers.ts",
       "default": "./src/state/issueTrackers.ts"
-    },
-    "./state/brain": {
-      "types": "./src/state/brain.ts",
-      "default": "./src/state/brain.ts"
     },
     "./state/code-symbols": {
       "types": "./src/state/codeSymbols.ts",
@@ -686,8 +686,7 @@
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit",
-    "test": "vp test run",
-    "bench": "vp test bench"
+    "test": "vp test run"
   },
   "dependencies": {
     "@dacre/contracts": "workspace:*",
@@ -706,6 +705,7 @@
     "@dacre/source-control-core": "workspace:*",
     "@dacre/source-control-definitions": "workspace:*",
     "@pierre/diffs": "catalog:",
+    "@zip.js/zip.js": "2.25.0",
     "effect": "catalog:",
     "gt-i18n": "1.0.40",
     "jszip": "3.10.1",

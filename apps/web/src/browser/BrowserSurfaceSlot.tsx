@@ -1,4 +1,4 @@
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { observeResize } from "../lib/observeResize";
@@ -200,11 +200,19 @@ export function BrowserSurfaceSlot(props: {
   const updateRef = useRef<((phase: BrowserSurfaceSlotPhase) => boolean) | null>(null);
   const aboveWebviewRef = useRef<HTMLDivElement | null>(null);
   const slotRef = useRef<HTMLDivElement | null>(null);
+  const [lifted, setLifted] = useState<{ zIndex: number; container: Element } | null>(null);
 
   // The lease lives as long as this element for one tab, so the ref callback owns it.
   const attachSurface = (element: HTMLDivElement) => {
     slotRef.current = element;
     let lease = acquireBrowserSurface(tabId, fitSourceContent);
+    // The webview lives in a fixed layer outside the slot, so a sheet's stacking context would cover
+    // it. Lift it above the sheet, and its overlays with it, since they cannot leave the sheet's context.
+    const sheet = element.closest('[data-slot="sheet-viewport"]');
+    const minZIndex = sheet ? Number(getComputedStyle(sheet).zIndex) + 1 || 0 : 0;
+    if (sheet?.parentElement && minZIndex > 0) {
+      setLifted({ zIndex: minZIndex, container: sheet.parentElement });
+    }
     let ancestors = clipAncestorsOf(element);
     let presented = "";
     let placed: BrowserSurfacePlacement | null = null;
@@ -221,9 +229,10 @@ export function BrowserSurfaceSlot(props: {
       const width = Math.max(1, element.offsetWidth);
       const height = Math.max(1, element.offsetHeight);
       const presentation = presentationRef.current;
+      const presentedZIndex = Math.max(presentation.zIndex, minZIndex);
       const shown = presentation.visible && !hidden;
       if (phase !== "frame") ancestors = clipAncestorsOf(element);
-      const key = `${width}:${height}:${shown}:${presentation.cornerRadius}:${presentation.zIndex}`;
+      const key = `${width}:${height}:${shown}:${presentation.cornerRadius}:${presentedZIndex}`;
       const presentationChanged = key !== presented;
       // Position alone reaches the store once it settles; size and visibility at once.
       let ownsSurface = true;
@@ -234,7 +243,7 @@ export function BrowserSurfaceSlot(props: {
           width,
           height,
         };
-        if (!lease.present(box, shown, presentation.cornerRadius, presentation.zIndex)) {
+        if (!lease.present(box, shown, presentation.cornerRadius, presentedZIndex)) {
           // Another slot took the tab (the mini player); a visible one takes it back,
           // but not every frame, so two never trade it back and forth.
           if (!shown || phase === "frame") {
@@ -242,7 +251,7 @@ export function BrowserSurfaceSlot(props: {
           } else {
             lease.release();
             lease = acquireBrowserSurface(tabId, fitSourceContent);
-            lease.present(box, shown, presentation.cornerRadius, presentation.zIndex);
+            lease.present(box, shown, presentation.cornerRadius, presentedZIndex);
           }
         }
         if (ownsSurface) presented = key;
@@ -344,11 +353,18 @@ export function BrowserSurfaceSlot(props: {
                 slotRef.current?.dispatchEvent(replay);
               }}
               className="pointer-events-none fixed top-0 left-0 origin-top-left"
-              style={{ zIndex: zIndex + 1, borderRadius: cornerRadius }}
+              style={{
+                zIndex: Math.max(zIndex, lifted?.zIndex ?? 0) + 1,
+                borderRadius: cornerRadius,
+              }}
+              data-browser-surface-overlay={tabId}
+              // In a sheet's portal and marked as a nested portal, so the dialog keeps treating it
+              // as its own content for focus, outside presses and aria-hidden.
+              data-base-ui-portal={lifted === null ? undefined : ""}
             >
               {aboveWebview}
             </div>,
-            document.body,
+            lifted?.container ?? document.body,
           )}
     </>
   );

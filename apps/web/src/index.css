@@ -839,6 +839,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(dacre-mo
   --animate-page-in: page-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
   --animate-row-in: row-in 180ms cubic-bezier(0.2, 0, 0, 1) both;
   --animate-message-in: message-in 180ms cubic-bezier(0.2, 0, 0, 1) both;
+  /* The new-thread greeting resolves from a soft blur once; the blur ends with the animation. */
+  --animate-hero-in: hero-in 420ms cubic-bezier(0.2, 0, 0, 1) both;
   --animate-surface-in: surface-in 120ms ease-out both;
   --color-warning-foreground: var(--warning-foreground);
   --color-warning: var(--warning);
@@ -3068,6 +3070,13 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
     transform: translateY(6px);
   }
 }
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(6px);
+  }
+}
 @keyframes row-in {
   from {
     opacity: 0;
@@ -3083,13 +3092,6 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   from {
     opacity: 0;
     transform: translateY(4px);
-  }
-}
-
-/* The app rail, present from md up; the shell's fixed chrome starts at its edge. */
-@media (width >= 48rem) {
-  [data-slot="sidebar-wrapper"]:has(> [data-app-rail]) {
-    --app-rail-width: 2.75rem;
   }
 }
 
@@ -5569,6 +5571,11 @@ html:root[data-theme-id="dacre-classic"].black-chrome [data-app-sidebar] {
     color-mix(in srgb, var(--input) var(--appearance-contrast-base), transparent),
     var(--foreground) var(--appearance-contrast-border-boost)
   );
+  --contrast-accent: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--accent) var(--appearance-contrast-base), transparent),
+    var(--foreground) var(--appearance-contrast-border-boost)
+  );
   --contrast-border: color-mix(
     in srgb,
     color-mix(in srgb, var(--border) var(--appearance-contrast-base), transparent),
@@ -5675,7 +5682,8 @@ body {
   padding: 0;
 }
 
-[data-preview-url-input] {
+[data-preview-url-input],
+[data-script-command-input] {
   font-variant-ligatures: none;
 }
 
@@ -6225,6 +6233,20 @@ body {
   }
 }
 
+/* Markdown fences hold sentences, not code: each line takes the direction of its
+   own words. Coding-font ligatures assume left-to-right and would overprint RTL letters.
+   Text and unlabeled fences stay LTR: they often hold trees and tables, whose lines must align. */
+.chat-markdown
+  .chat-markdown-codeblock:is(
+    [data-language="md" i],
+    [data-language="markdown" i],
+    [data-language="mdx" i]
+  )
+  pre {
+  unicode-bidi: plaintext;
+  font-variant-ligatures: none;
+}
+
 /* Sent messages color prose with the message foreground, which is not chosen
    for the code surface, so their plain-text fences keep the global foreground. */
 .chat-markdown.user-message-markdown
@@ -6239,8 +6261,9 @@ body {
 
 /* Paragraphs and code blocks arrive in chunks while a response streams. Fade
    each new block in so the chunk does not pop. @starting-style only applies
-   when an element is first inserted, and it is gated on data-streaming, so
-   opening a finished thread never replays the fade. The transition itself
+   when an element is first inserted, and ChatMarkdown leaves data-streaming off
+   a reply it already showed until new text arrives, so remounting it (thread
+   switch, virtualized scroll) never replays the fade. The transition itself
    stays on after streaming ends, or the last block would snap to full
    opacity mid-fade. Opacity only, one shot, no layout change. */
 @media (prefers-reduced-motion: no-preference) {
@@ -6550,15 +6573,25 @@ body {
   color: var(--code-foreground);
 }
 
-/* Pierre's find panel is a sibling of the diff containers, so it misses their theme tokens.
-   The top inset clears the 32px sticky file header and its line counts. */
+/* Pierre's find panel is a sibling of the diff containers, so it misses their theme tokens. */
 .diff-render-surface > [data-search-panel] {
   --diffs-search-panel-bg: var(--popover);
   --diffs-search-panel-fg: var(--popover-foreground);
   --diffs-search-panel-modified: var(--primary);
   --diffs-header-font-fallback: var(--font-sans);
-  --diffs-search-panel-inset-top: calc(40px + var(--surface-top-inset, 0px));
+  /* Pierre's default 16px, below the pane header the surface scrolls under. */
+  --diffs-search-panel-inset-top: calc(16px + var(--surface-top-inset, 0px));
   scroll-padding-top: var(--surface-top-inset, 0px);
+}
+
+/* The top inset clears the 32px sticky file header and its line counts. */
+.diff-render-surface:not(.file-preview-virtualizer) > [data-search-panel] {
+  --diffs-search-panel-inset-top: calc(40px + var(--surface-top-inset, 0px));
+}
+
+/* A headerless file preview stays on the code surface, as the editable file view does. */
+.diff-render-surface.file-preview-virtualizer {
+  --code-background: inherit;
 }
 
 /* Pierre's file renderer owns its own surface tokens. Keep the root of a file

@@ -1,6 +1,8 @@
 import {
   FULL_ACCESS_OVERRIDE_QUESTION,
   fullAccessOverrideExplanation,
+  PUSH_HOOKS_APPROVAL_LABEL,
+  PUSH_HOOKS_APPROVAL_QUESTION,
 } from "@dacre/client-runtime/state/thread-requests";
 import type {
   OrchestrationV2TurnItem,
@@ -33,13 +35,15 @@ import { type PendingApproval } from "../../session-logic";
 import { useTurnItemDetail } from "../../state/queries";
 import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ApprovalText } from "./ApprovalText";
 import { BackgroundThreadContext } from "./backgroundThread";
 import {
   ComposerPendingApprovalActions,
   DEFAULT_APPROVAL_OPTIONS,
   resolveApprovalPrimaryDecision,
 } from "./ComposerPendingApprovalActions";
+import { PushHooksApprovalDetails } from "./PushHooksApprovalDetails";
 import { TimelineApprovalCtx, TimelineRowCtx } from "./timelineRowContext";
 import { WorkLogRow, WorkLogTarget, WorkLogVerb } from "./WorkLog";
 
@@ -241,8 +245,10 @@ export function TimelineApprovalCard({
     return () => document.removeEventListener("keydown", handler);
   }, [canUseShortcuts, primary, decline, paneFocusedRef]);
 
-  const cardTitle = title ?? m(presentation.label);
-  const cardAriaLabel = ariaLabel ?? m(presentation.label);
+  // Dacre's own question reads as the app asking: a plain sentence, then what it names.
+  const label = approval.pushHooks ? PUSH_HOOKS_APPROVAL_LABEL : presentation.label;
+  const cardTitle = title ?? m(label);
+  const cardAriaLabel = ariaLabel ?? m(label);
 
   return (
     <div
@@ -328,14 +334,12 @@ export function TimelineApprovalCard({
                       className="size-[13px] shrink-0 text-info-foreground"
                     />
                   )}
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={<span className="min-w-0 flex-1 truncate text-foreground" />}
-                    >
-                      {formatWorkspaceRelativePath(file.path, workspaceRoot)}
-                    </TooltipTrigger>
-                    <TooltipPopup>{file.path}</TooltipPopup>
-                  </Tooltip>
+                  <SharedTooltipTrigger
+                    render={<span className="min-w-0 flex-1 truncate text-foreground" />}
+                    label={file.path}
+                  >
+                    {formatWorkspaceRelativePath(file.path, workspaceRoot)}
+                  </SharedTooltipTrigger>
                   {file.additions !== undefined || file.deletions !== undefined ? (
                     <span className="shrink-0 text-meta tabular-nums">
                       <span className="text-success-foreground">+{file.additions ?? 0}</span>{" "}
@@ -357,19 +361,23 @@ export function TimelineApprovalCard({
               </div>
             ) : null}
           </>
+        ) : approval.pushHooks ? (
+          <div className="flex min-w-0 flex-col gap-1.5 p-2.5 text-meta">
+            <span className="min-w-0 text-foreground select-text! wrap-anywhere">
+              {m(PUSH_HOOKS_APPROVAL_QUESTION)}
+            </span>
+            <PushHooksApprovalDetails pushHooks={approval.pushHooks} />
+          </div>
         ) : (
-          <div
-            aria-label={m(presentation.detailLabel)}
-            className={cn(
-              "max-h-40 min-w-0 overflow-auto whitespace-pre-wrap p-2.5 text-meta leading-5 select-text! wrap-anywhere [scrollbar-width:thin] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-              approval.requestKind === "command"
-                ? "font-mono text-foreground"
-                : "text-muted-foreground",
-            )}
-            data-approval-detail="complete"
-            tabIndex={0}
-          >
-            {detail || m(presentation.label)}
+          <div className="flex min-w-0 flex-col gap-1 p-2.5">
+            <ApprovalText
+              text={detail || m(presentation.label)}
+              label={m(presentation.detailLabel)}
+              className={cn(
+                "text-meta",
+                approval.requestKind !== "command" && "font-sans text-muted-foreground",
+              )}
+            />
           </div>
         )}
       </div>

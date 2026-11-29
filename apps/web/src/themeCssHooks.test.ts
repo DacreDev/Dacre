@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import { THEME_CSS_HOOKS } from "@dacre/shared/themeCss";
+import { THEME_COLOR_ROLES } from "@dacre/shared/themePalettes";
 import { expect, it } from "vite-plus/test";
 
 const sourceDirectory = import.meta.dirname;
@@ -31,3 +32,9 @@ it.each(THEME_CSS_HOOKS.map((hook) => hook.selector))(
     for (const pattern of patterns) expect(source).toMatch(pattern);
   },
 );
+
+it("names each color role's CSS variable the way the agent guide does", () => {
+  const variable = (role: string) =>
+    `--app-theme-${role.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+  expect(THEME_COLOR_ROLES.filter((role) => !source.includes(variable(role)))).toEqual([]);
+});

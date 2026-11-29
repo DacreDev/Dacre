@@ -120,6 +120,14 @@ describe("serverSettings helpers", () => {
       logsAfterDays: 30,
     });
   });
+  it("replaces the default look, so clients do not apply an option the last set left out", () => {
+    const first = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      defaultLook: { accentColor: "violet", chatWidth: "wide" },
+    });
+    expect(
+      applyServerSettingsPatch(first, { defaultLook: { interfaceDensity: "compact" } }).defaultLook,
+    ).toEqual({ interfaceDensity: "compact" });
+  });
   it("replaces a source control host's patched field so a cleared account pin does not survive", () => {
     const pinned = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
       sourceControlHosts: {

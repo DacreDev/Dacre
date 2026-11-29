@@ -1,16 +1,8 @@
 import { SURFACE_STYLES, type SurfaceStyle } from "@dacre/contracts";
-import { msg, useGT, useMessages } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 
 import { Button, ContentButton } from "../ui/button";
-
-const SURFACE_STYLE_LABELS: Record<SurfaceStyle, string> = {
-  "gradient-rim": msg("Standard", { $context: "surface style" }),
-  flat: msg("Flat", { $context: "surface style" }),
-  "soft-gradient": msg("Soft", { $context: "surface style" }),
-  "aqua-gloss-full": msg("Gloss", { $context: "surface style" }),
-  "aqua-blue": msg("Accent gloss", { $context: "surface style" }),
-  "gradient-rim-everywhere": msg("Outline", { $context: "surface style" }),
-};
+import { SURFACE_STYLE_LABELS } from "./appearanceLabels";
 
 /**
  * The style library (pen DKf8H): one card per surface style, each painting the

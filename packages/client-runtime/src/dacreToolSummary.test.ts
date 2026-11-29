@@ -1,3 +1,4 @@
+import { compactDacreMcpToolOutput } from "@dacre/shared/toolOutput";
 import { describe, expect, it } from "vite-plus/test";
 
 import { summarizeDacreToolCalls, type DacreToolSummaryCall } from "./dacreToolSummary.ts";
@@ -100,6 +101,66 @@ describe("summarizeDacreToolCalls", () => {
       failedCount: 1,
     });
     expect(summarizeDacreToolCalls("ci-rerun", [rerun()]).label).toBe(
+      "Found no failed checks to re-run",
+    );
+  });
+
+  it("preserves pull request summary outcomes after MCP tool output compaction", () => {
+    const createExisting = completed(
+      { title: "t" },
+      compactDacreMcpToolOutput("dacre.pull_request_create", {
+        number: 1,
+        repository: "o/r",
+        url: "https://github.com/o/r/pull/1",
+        created: false,
+      }),
+    );
+    expect(summarizeDacreToolCalls("create-pr", [createExisting]).label).toBe(
+      "Found 1 open pull request",
+    );
+
+    const mergeQueued = completed(
+      { auto: false },
+      compactDacreMcpToolOutput("dacre.pull_request_merge", { number: 1, state: "open" }),
+    );
+    const mergeLanded = completed(
+      { auto: true },
+      compactDacreMcpToolOutput("dacre.pull_request_merge", { number: 2, state: "merged" }),
+    );
+    expect(summarizeDacreToolCalls("merge-pr", [mergeQueued]).label).toBe(
+      "Queued 1 pull request to merge",
+    );
+    expect(summarizeDacreToolCalls("merge-pr", [mergeLanded]).label).toBe("Merged 1 pull request");
+
+    const guidesMixed = completed(
+      {},
+      compactDacreMcpToolOutput("dacre.write_pull_request_guides", {
+        guides: [
+          { number: 1, outcome: "started", detail: null },
+          { number: 2, outcome: "failed", detail: "Guides disabled" },
+        ],
+      }),
+    );
+    expect(summarizeDacreToolCalls("write-pr-guides", [guidesMixed])).toEqual({
+      label: "Started 1 review guide, 1 failed",
+      failedCount: 1,
+    });
+
+    const rerunMixed = completed(
+      {},
+      compactDacreMcpToolOutput("dacre.ci_rerun", {
+        checks: [
+          { name: "test", rerun: true, detail: null },
+          { name: "external", rerun: false, detail: "Cannot rerun" },
+        ],
+      }),
+    );
+    const rerunEmpty = completed({}, compactDacreMcpToolOutput("dacre.ci_rerun", { checks: [] }));
+    expect(summarizeDacreToolCalls("ci-rerun", [rerunMixed])).toEqual({
+      label: "Re-ran 1 check, 1 refused",
+      failedCount: 1,
+    });
+    expect(summarizeDacreToolCalls("ci-rerun", [rerunEmpty]).label).toBe(
       "Found no failed checks to re-run",
     );
   });

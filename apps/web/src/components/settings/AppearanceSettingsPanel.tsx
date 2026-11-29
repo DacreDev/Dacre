@@ -9,8 +9,6 @@ import {
   DEFAULT_UNIFIED_SETTINGS,
   ACCENT_COLORS,
   type AccentColor,
-  type ChatWidth,
-  type InterfaceDensity,
   type HtmlPreviewWidth,
   type EffortDisplay,
   type EnvironmentIdentificationMode,
@@ -44,6 +42,7 @@ import { PanelAnimationsPreview } from "./PanelAnimationsPreview";
 import { TypographySection } from "./TypographySettings";
 import { ThreadDetailsItemsRow } from "./ThreadDetailsItemsRow";
 import { SurfaceStylePicker } from "./SurfaceStylePreview";
+import { ACCENT_LABELS, CHAT_WIDTH_LABELS, DENSITY_LABELS } from "./appearanceLabels";
 
 const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, string> = {
   artwork: msg("Artwork"),
@@ -80,28 +79,6 @@ function environmentIdentificationOptions(
     ["dev-artwork", msg("Dev artwork")],
   ];
 }
-
-const CHAT_WIDTH_LABELS: Record<ChatWidth, string> = {
-  comfortable: msg("Comfortable"),
-  wide: msg("Wide"),
-  full: msg("Full", { $context: "chat width" }),
-};
-
-const DENSITY_LABELS: Record<InterfaceDensity, string> = {
-  compact: msg("Compact", { $context: "interface density" }),
-  default: msg("Default", { $context: "interface density" }),
-  comfortable: msg("Comfortable", { $context: "interface density" }),
-};
-
-const ACCENT_LABELS: Record<AccentColor, string> = {
-  blue: msg("Blue"),
-  teal: msg("Teal"),
-  green: msg("Green"),
-  amber: msg("Amber"),
-  rose: msg("Rose", { $context: "accent color" }),
-  violet: msg("Violet"),
-  graphite: msg("Graphite"),
-};
 
 const ACCENT_SWATCHES: Record<AccentColor, string> = {
   blue: "#0071e3",

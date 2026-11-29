@@ -4,10 +4,9 @@ import {
 } from "@dacre/shared/assistantCitations";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { it as effectIt } from "@effect/vitest";
 import {
-  BrainStorageError,
   CheckpointScopeId,
   CommandId,
   ContextHandoffId,
@@ -29,7 +28,9 @@ import {
   ProjectId,
   EnvironmentId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  type OrchestrationV2Checkpoint,
   type OrchestrationV2ThreadProjection,
+  type OrchestrationV2TurnItem,
   OrchestrationV2DomainEvent,
 } from "@dacre/contracts";
 import * as Cause from "effect/Cause";
@@ -46,7 +47,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as Brain from "../brain/Brain.ts";
 import * as ServerConfig from "../config.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
@@ -82,6 +82,7 @@ import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as IdAllocator from "@dacre/provider-core/server/IdAllocator";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapter from "@dacre/provider-core/server/ProviderAdapter";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -175,7 +176,6 @@ function startWithMissingWorktree(
   const layer = ProviderTurnStart.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(Brain.Brain)({ pinnedContext: () => Effect.succeed("") }),
         Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
           runForThread: () => Effect.succeed({ status: "no-script" }),
         }),
@@ -210,6 +210,7 @@ function startWithMissingWorktree(
             Effect.succeedSome({ workspaceRoot: "/tmp/provider-turn-start-project" } as never),
         }),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getForkSourceRunIds: () => Effect.succeed(projection.runs.map((run) => run.id)),
           getThreadRecords: () => {
             projectionReadCount += 1;
             return Effect.succeed(projection);
@@ -482,7 +483,6 @@ it.each([
 
 function makeLocalCommandHarness(input: {
   readonly text: string;
-  readonly brainContext?: ReturnType<Brain.Brain["Service"]["pinnedContext"]>;
   readonly agentMode?: string;
   readonly manualContinuation?: boolean;
   readonly nativeResumeUnsupported?: boolean;
@@ -1361,14 +1361,10 @@ function makeLocalCommandHarness(input: {
       projection.runs.find((candidate) => candidate.id === id),
     ),
   );
-  const pinnedContext = vi.fn<Brain.Brain["Service"]["pinnedContext"]>(
-    () => input.brainContext ?? Effect.succeed(""),
-  );
   const recreatedBeforeDispatch = { pending: input.recreatedBeforeDispatch === true };
   const layer = ProviderTurnStart.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(Brain.Brain)({ pinnedContext }),
         Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({
           prepareProviderHandoff,
         }),
@@ -1420,8 +1416,10 @@ function makeLocalCommandHarness(input: {
             } as never),
         }),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getForkSourceRunIds: () => Effect.succeed(parentRecords.runs.map((run) => run.id)),
           getThreadRecords,
           getTurnStartContext,
+          getTurnItem: () => Effect.succeed(null),
           getRuntimeRecoveryProjection,
           getRun,
           getTurnStartHistory: () =>
@@ -1460,7 +1458,6 @@ function makeLocalCommandHarness(input: {
   );
   return {
     layer,
-    pinnedContext,
     interruptRun,
     getThreadRecords,
     getTurnStartContext,
@@ -1514,6 +1511,7 @@ function layerStartEffectWorker(
         Layer.mock(ThreadTitleRegenerationService.ThreadTitleRegenerationService)({}),
         Layer.mock(ThreadManagementService.ThreadManagementService)({}),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
+        Layer.mock(ProjectionMaintenance.ProjectionMaintenanceV2)({}),
         ServerSettings.layerTest(),
       ),
     ),
@@ -2387,6 +2385,94 @@ it("finds abandoned turns in a long history reading each record a bounded number
   expect(reads).toBeLessThanOrEqual(4 * records);
 });
 
+const ran = { status: "completed", checkpoint: "ready" };
+const removed = { status: "cancelled", checkpoint: null };
+// A queued message whose prompt now belongs to the run at `ordinal`.
+const steeredInto = (ordinal: number) => ({ ...removed, steeredInto: `run-${ordinal}` });
+effectIt.effect.each([
+  { label: "a queued message steered into it", runs: [ran, steeredInto(1)], source: 1 },
+  { label: "several steered into it", runs: [ran, steeredInto(1), steeredInto(1)], source: 1 },
+  { label: "a removed queued message", runs: [ran, removed], source: undefined },
+  { label: "a queued message that ran", runs: [ran, ran], source: undefined },
+  {
+    label: "a message steered into the starting run",
+    runs: [ran, steeredInto(3)],
+    source: undefined,
+  },
+  {
+    label: "a turn whose checkpoint was not captured",
+    runs: [{ ...ran, checkpoint: "error" }, steeredInto(1)],
+    source: undefined,
+  },
+  {
+    label: "a failed run",
+    runs: [{ ...ran, status: "failed" }, steeredInto(1)],
+    source: undefined,
+  },
+  { label: "a missing row", runs: [ran, null, steeredInto(1)], source: undefined },
+])("starts a turn from the last turn's checkpoint after $label", (input) =>
+  Effect.gen(function* () {
+    const ordinal = input.runs.length + 1;
+    const runs = [
+      ...input.runs.flatMap((run, index) =>
+        run === null
+          ? []
+          : [
+              {
+                ...run,
+                id: `run-${index + 1}`,
+                userMessageId: `message-${index + 1}`,
+                ordinal: index + 1,
+                checkpointId: run.checkpoint === null ? null : `checkpoint-${index + 1}`,
+              },
+            ],
+      ),
+      {
+        id: `run-${ordinal}`,
+        userMessageId: "message-starting",
+        ordinal,
+        status: "starting",
+        checkpoint: null,
+        checkpointId: null,
+      },
+    ];
+
+    const source = yield* ProviderTurnStart.findBaselineSourceOrdinal(
+      runs as unknown as Parameters<typeof ProviderTurnStart.findBaselineSourceOrdinal>[0],
+      { ordinal },
+      (messageId) => {
+        const queued = runs.find((run) => run.userMessageId === messageId);
+        return Effect.succeed(
+          queued !== undefined && "steeredInto" in queued
+            ? ({
+                type: "user_message",
+                inputIntent: "promoted_queued_to_steer",
+                runId: queued.steeredInto,
+              } as OrchestrationV2TurnItem)
+            : null,
+        );
+      },
+      (checkpointId) => {
+        const owner = runs.find((run) => run.checkpointId === checkpointId);
+        return Effect.succeed({
+          checkpoints:
+            owner === undefined
+              ? []
+              : [
+                  {
+                    id: checkpointId,
+                    runId: owner.id,
+                    appRunOrdinal: owner.ordinal,
+                    status: owner.checkpoint,
+                  } as OrchestrationV2Checkpoint,
+                ],
+        });
+      },
+    );
+    expect(source).toBe(input.source);
+  }),
+);
+
 effectIt.effect("sends new steering text when restarting a manual continuation", () =>
   Effect.gen(function* () {
     const harness = makeLocalCommandHarness({
@@ -2402,52 +2488,6 @@ effectIt.effect("sends new steering text when restarting a manual continuation",
   }),
 );
 
-describe("pinned Brain entries", () => {
-  const brainTurn = (
-    text: string,
-    brainContext: ReturnType<Brain.Brain["Service"]["pinnedContext"]>,
-  ) =>
-    makeLocalCommandHarness({
-      text,
-      manualContinuation: true,
-      steeringRestart: true,
-      nativeResumeUnsupported: true,
-      sideChat: { contextRun: "delivered" },
-      brainContext,
-    });
-  const block = "\n\n<dacre_brain>\nUse pnpm.\n</dacre_brain>";
-
-  effectIt.effect("follow the user's words in the turn's text", () =>
-    Effect.gen(function* () {
-      const harness = brainTurn("Fix the build", Effect.succeed(block));
-      yield* harness.start;
-      expect(harness.pinnedContext).toHaveBeenCalledOnce();
-      expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe(`Fix the build${block}`);
-    }),
-  );
-
-  effectIt.effect.each(["/compact", "/goal ship the release", "/review", "   "])(
-    "stay out of the command or empty turn %j",
-    (text) =>
-      Effect.gen(function* () {
-        const harness = brainTurn(text, Effect.succeed(block));
-        yield* harness.start.pipe(Effect.exit);
-        expect(harness.pinnedContext).not.toHaveBeenCalled();
-        for (const [turn] of harness.startTurn.mock.calls) {
-          expect(turn.message.text).not.toContain("dacre_brain");
-        }
-      }),
-  );
-
-  effectIt.effect("that cannot be read leave the turn to start without them", () =>
-    Effect.gen(function* () {
-      const harness = brainTurn("Fix the build", Effect.fail(new BrainStorageError({})));
-      yield* harness.start;
-      expect(harness.pinnedContext).toHaveBeenCalledOnce();
-      expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe("Fix the build");
-    }),
-  );
-});
 effectIt.effect.each([
   { agentMode: "ask", text: "Why is it slow?", contains: "<dacre_mode>\nAnswer the user's" },
   { agentMode: "debug", text: "Fix it", contains: "<dacre_mode>\nFind the root cause" },

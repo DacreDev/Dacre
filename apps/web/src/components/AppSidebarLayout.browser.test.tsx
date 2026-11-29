@@ -60,8 +60,8 @@ describe("sidebar toggle shortcut", () => {
   });
 });
 
-describe("app rail", () => {
-  it("opens the thread list from Threads and never closes it", async () => {
+describe("sidebar control", () => {
+  it("collapses and reopens the sidebar from the window control", async () => {
     await page.viewport(1280, 800);
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     await using screen = await render(
@@ -70,15 +70,10 @@ describe("app rail", () => {
       </AppSidebarLayout>,
     );
     const wrapper = screen.container.querySelector('[data-slot="sidebar-wrapper"]')!;
-    const threads = screen.getByRole("button", { name: "Threads" });
-
-    await userEvent.click(threads);
-    expect(wrapper.getAttribute("data-sidebar-state")).toBe("expanded");
-
-    await userEvent.click(screen.getByRole("button", { name: "Outside" }));
-    await userEvent.keyboard("{Control>}b{/Control}");
+    const toggle = screen.getByRole("button", { name: "Toggle main sidebar" }).first();
+    await userEvent.click(toggle);
     await vi.waitFor(() => expect(wrapper.getAttribute("data-sidebar-state")).toBe("collapsed"));
-    await userEvent.click(threads);
+    await userEvent.click(toggle);
     await vi.waitFor(() => expect(wrapper.getAttribute("data-sidebar-state")).toBe("expanded"));
   });
 });

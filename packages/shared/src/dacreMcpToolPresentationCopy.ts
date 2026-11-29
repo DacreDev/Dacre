@@ -109,8 +109,6 @@ const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
   ["Update environment preferences", msg("Update environment preferences")],
   ["Read themes", msg("Read themes")],
   ["Set the theme", msg("Set the theme")],
-  ["Search Brain", msg("Search Brain")],
-  ["Save to Brain", msg("Save to Brain")],
   ["Search code symbols", msg("Search code symbols")],
   ["Launch a project thread", msg("Launch a project thread")],
   ["List projects", msg("List projects")],

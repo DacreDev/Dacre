@@ -30,8 +30,9 @@ Fix:
 
 1. Make sure the host is awake and Dacre runs on it.
 2. On the host, run `dacre connect status`. It names the problem on the host's side.
-3. If the host was offline for a long time, Dacre Connect removes its tunnel. Start
-   Dacre on the host and update it to the latest version. It gets a new tunnel.
+3. If the host runs an older Dacre and was offline for a week or more, Dacre Connect
+   removes its tunnel. Start Dacre on the host and update it to the latest version.
+   It gets a new tunnel.
 
 ## Port 7844 is blocked on the host
 

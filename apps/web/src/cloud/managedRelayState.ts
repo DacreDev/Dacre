@@ -167,10 +167,13 @@ export function useManagedTunnelUsage() {
         ).length ?? null);
   const cap =
     dacreChat.accountId !== null && dacreChat.data ? managedTunnelCap(dacreChat.data) : null;
+  const firstLoad = (query: { accountId: string | null; data: unknown; isPending: boolean }) =>
+    query.accountId !== null && query.data === null && query.isPending;
   return {
     used,
     limit: cap?.limit ?? null,
     upgrade: cap?.upgrade ?? null,
+    loading: firstLoad(environments) || firstLoad(dacreChat),
     refresh: refreshManagedTunnelUsage,
   };
 }

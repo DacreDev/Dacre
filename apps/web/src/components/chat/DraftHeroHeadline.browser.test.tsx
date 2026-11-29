@@ -22,7 +22,7 @@ import {
 } from "../../../test/fakeEnvironment";
 import { render } from "../../../test/render";
 
-// The socket is the only fake layer; see test/appScenarios.renders.tsx.
+// The socket is the only fake layer.
 vi.mock(
   "../../../../../packages/client-runtime/src/connection/driver.ts",
   async (importOriginal) => {
@@ -76,6 +76,8 @@ it("the new-thread project picker follows the manual sidebar project order", asy
   });
   // The shell snapshot has arrived once the sidebar lists the project.
   await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
+  // The picker lives behind the project button above the composer.
+  await page.getByRole("button", { name: /^Project: / }).click();
   const projects = page.getByRole("list", { name: "Projects", exact: true });
   await expect.element(projects.getByRole("button", { name: /beta/ }).first()).toBeVisible();
 

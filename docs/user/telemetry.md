@@ -3,8 +3,10 @@
 Dacre does not collect product usage data and has no analytics code.
 
 To turn relay tracing off for a server, set `DACRE_TELEMETRY_ENABLED=false` in its environment
-before starting it. An administrator can do the same with a
-[managed policy](./managed-policy.md#other-capabilities).
+before starting it. `DO_NOT_TRACK=1` turns it off too, even when `DACRE_TELEMETRY_ENABLED=true`.
+On a CI runner, recognized by a variable such as `CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, or
+`JENKINS_URL`, relay tracing is off unless `DACRE_TELEMETRY_ENABLED=true`. An administrator can
+turn it off with a [managed policy](./managed-policy.md#other-capabilities).
 
 ## Agent feedback
 
@@ -20,7 +22,10 @@ your machine.
 ## Relay diagnostics
 
 Dacre does not host a relay. If you deploy your own, connection traces go to the backend you
-configure for them.
+configure for them. Traces carry connection timings, request paths, environment and thread
+identifiers, and error types. They omit machine addresses, query strings, log lines, error
+messages, and stack frames. A browser opened from a Dacre server sends relay traces only while
+it is connected and that server's environment and policy allow them.
 
 ## Export diagnostics to your own receiver
 

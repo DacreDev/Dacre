@@ -29,7 +29,7 @@ How each major system was judged before changing it. Nothing was rewritten for i
 | Event-sourced orchestration (Orchestrator, EventSink, workers) | `apps/server/src/orchestration-v2`                  | Keep    | Explicit run states, crash recovery and replay tests already exist                                  |
 | Provider adapters                                              | `packages/provider-*`, `orchestration-v2/Adapters`  | Improve | Mode enforcement and the user's MCP servers added; lazy loading next                                |
 | Typed contracts and WebSocket RPC                              | `packages/contracts`, `apps/server/src/ws.ts`       | Keep    | Schema-checked wire format shared by server, web and desktop                                        |
-| SQLite persistence and migrations                              | `apps/server/src/persistence`                       | Keep    | `node:sqlite` with ordered migrations; Brain added migration 111                                    |
+| SQLite persistence and migrations                              | `apps/server/src/persistence`                       | Keep    | `node:sqlite` with ordered migrations                                                               |
 | Web UI (React compiler, Tailwind 4, Base UI primitives)        | `apps/web`                                          | Improve | Tokens, layout and motion reworked in place; lint rules keep components consistent                  |
 | Pane and tab layout                                            | `apps/web/src/layout`                               | Keep    | Split panes, saved layouts and kept-alive tabs work; the rail sits beside it                        |
 | Electron shell                                                 | `apps/desktop`                                      | Keep    | Context isolation, sandbox, no Node integration, deny-by-default window opening, schema-checked IPC |
@@ -50,9 +50,8 @@ Electron note: the `RunAsNode` fuse stays enabled, because the desktop app runs 
 - [x] OLED theme
 - [x] Accent colors (blue, teal, green, amber, rose, violet, graphite)
 - [x] Interface density (compact, default, comfortable)
-- [x] App rail with Home, Threads, Brain, Mission Control, Search and the utility pages
+- [x] App rail with Home, Threads, Search and the utility pages
 - [x] Home page with recent threads, projects and agent status
-- [x] Mission Control: agents running, waiting on you (with what each needs), and failed, stopped or finished in the last day, with Stop
 - [x] Theme choice in first-run setup
 - [x] Motion for pages, tabs, messages, status changes and startup, all honoring reduced motion
 - [x] 3D model preview for GLB, glTF, OBJ, STL and FBX
@@ -118,9 +117,6 @@ Electron note: the `RunAsNode` fuse stays enabled, because the desktop app runs 
 
 **Done**
 
-- [x] Brain: local, searchable project and global memory with a management page (add, edit, pin, disable, delete)
-- [x] Agents read and add to the Brain through `brain_search` and `brain_remember`; only the user can pin, edit or delete
-- [x] User and agent entries are labeled, secrets are refused, and pinned entries reach every turn (capped at 3.6 KB)
 - [x] Per-project Tree-sitter symbol index (TypeScript, JavaScript, Python, Go, Rust, Java, C#), Go to symbol in the command palette, and `code_symbols` for agents
 
 **Inherited**

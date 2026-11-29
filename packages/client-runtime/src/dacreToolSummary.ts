@@ -70,6 +70,37 @@ export function dacreToolResultIndicatesFailure(output: unknown): boolean {
   return readResult(output).failed;
 }
 
+// A row's static past-tense verb ("Opened a pull request") is wrong when the call reports another outcome.
+export function dacreToolOutcomeLabel(
+  action: DacreMcpToolSummaryAction,
+  call: DacreToolSummaryCall,
+  resolve: MFunctionType = mFallback,
+): string | undefined {
+  if (
+    action !== "create-pr" &&
+    action !== "merge-pr" &&
+    action !== "write-pr-guides" &&
+    action !== "ci-rerun"
+  ) {
+    return undefined;
+  }
+  const output = readResult(call.output).data;
+  const contradicted =
+    action === "create-pr"
+      ? output?.created === false
+      : action === "merge-pr"
+        ? output?.state === undefined
+          ? readInput(call.input)?.auto === true
+          : output.state !== "merged"
+        : action === "write-pr-guides"
+          ? Array.isArray(output?.guides) &&
+            output.guides.some((guide) => asRecord(guide)?.outcome === "failed")
+          : Array.isArray(output?.checks) &&
+            (output.checks.length === 0 ||
+              output.checks.some((check) => asRecord(check)?.rerun !== true));
+  return contradicted ? summarizeDacreToolCalls(action, [call], resolve).label : undefined;
+}
+
 function countEntities(ids: ReadonlyArray<string | undefined>): number {
   return (
     new Set(ids.filter((value) => value !== undefined)).size +
@@ -1151,40 +1182,6 @@ export function summarizeDacreToolCalls(
         : resolve(
             msg(
               "{count, plural, one {Tried to set the theme {count} time} other {Tried to set the theme {count} times}}",
-              { count },
-            ),
-          );
-      break;
-    }
-    case "brain-search": {
-      const count = selected.length;
-      label = done
-        ? resolve(
-            msg(
-              "{count, plural, one {Searched Brain {count} time} other {Searched Brain {count} times}}",
-              { count },
-            ),
-          )
-        : resolve(
-            msg(
-              "{count, plural, one {Tried to search Brain {count} time} other {Tried to search Brain {count} times}}",
-              { count },
-            ),
-          );
-      break;
-    }
-    case "brain-remember": {
-      const count = selected.length;
-      label = done
-        ? resolve(
-            msg(
-              "{count, plural, one {Saved {count} note to Brain} other {Saved {count} notes to Brain}}",
-              { count },
-            ),
-          )
-        : resolve(
-            msg(
-              "{count, plural, one {Tried to save {count} note to Brain} other {Tried to save {count} notes to Brain}}",
               { count },
             ),
           );

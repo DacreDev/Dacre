@@ -9,7 +9,6 @@ import { useEnvironments, type EnvironmentPresentation } from "../../state/envir
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ITEM_ROW_CLASSNAME } from "./itemRows";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
@@ -22,6 +21,7 @@ import {
   settingsScopeEnvironmentLabels,
   settingsScopeProjectMachines,
 } from "./settingsScopeAxis";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 interface ScopeChoice {
   label: string;
@@ -155,12 +155,13 @@ export function SettingsScopeNotice({
               {choice.secondary?.length ? (
                 <span className="flex min-w-0 flex-col text-meta text-muted-foreground">
                   {choice.secondary.map((detail) => (
-                    <Tooltip key={detail}>
-                      <TooltipTrigger render={<span className="block truncate" />}>
-                        {detail}
-                      </TooltipTrigger>
-                      <TooltipPopup>{detail}</TooltipPopup>
-                    </Tooltip>
+                    <SharedTooltipTrigger
+                      key={detail}
+                      render={<span className="block truncate" />}
+                      label={detail}
+                    >
+                      {detail}
+                    </SharedTooltipTrigger>
                   ))}
                 </span>
               ) : null}

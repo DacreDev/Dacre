@@ -369,7 +369,7 @@ function pullRequestSearchLabels(raw: unknown): PullRequestsSearch["labels"] {
   const seen = new Set<string>();
   for (const rawValue of values) {
     if (typeof rawValue !== "string") continue;
-    const value = rawValue.trim().slice(0, 200);
+    const value = clipQuery(rawValue.trim());
     const key = value.toLowerCase();
     if (value.length === 0 || seen.has(key)) continue;
     labels.push(value);
@@ -432,7 +432,7 @@ export function validatePullRequestsSearch(raw: Record<string, unknown>): PullRe
     ...(raw.checks === "passing" || raw.checks === "failing" ? { checks: raw.checks } : {}),
     author:
       typeof raw.author === "string" && raw.author.trim()
-        ? raw.author.trim().slice(0, 200)
+        ? clipQuery(raw.author.trim())
         : undefined,
     labels: pullRequestSearchLabels(raw.labels),
   };

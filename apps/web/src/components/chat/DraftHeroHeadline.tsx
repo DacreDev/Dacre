@@ -1,10 +1,11 @@
 import type { DraftId } from "~/composerDraftStore";
-import { composerDraftHasUserContent, useComposerDraftStore } from "~/composerDraftStore";
+import { useComposerDraftStore } from "~/composerDraftStore";
 import { resolveEnvironmentMachineKind, type ScopedProjectRef } from "@dacre/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@dacre/client-runtime/environment";
 import { isScratchProject } from "@dacre/client-runtime/state/projects";
 import { useGT, useMessages } from "gt-react";
 import {
+  ChevronDownIcon,
   FolderPlusIcon,
   FoldersIcon,
   MessageSquareDashedIcon,
@@ -12,35 +13,40 @@ import {
   PinOffIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { type ComponentProps, type KeyboardEventHandler, type ReactNode, useRef } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEventHandler,
+  type ReactNode,
+  useRef,
+  useState,
+} from "react";
 
 import { openCommandPalette } from "~/commandPaletteBus";
 import { shortcutLabelForCommand } from "~/keybindings";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
+import { moveDraftToProject } from "~/lib/moveDraftToProject";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
 import { useScratchProject } from "~/hooks/useScratchProject";
 import { isTriagePrompt } from "@dacre/shared/triagePrompt";
-import { useClientSettings } from "~/hooks/useSettings";
-import { seedDraftModelSelection } from "~/lib/seedDraftModelSelection";
-import {
-  deriveLogicalProjectKeyFromSettings,
-  pickableProjectGroups,
-  selectProjectGroupingSettings,
-} from "@dacre/client-runtime/state/project-grouping";
+import { pickableProjectGroups } from "@dacre/client-runtime/state/project-grouping";
 import {
   buildSidebarProjectPickerEntries,
   projectGroupsSpanEnvironments,
 } from "~/sidebarProjectGrouping";
+import { useNowMinute } from "~/hooks/useNowMinute";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
 import { isProjectPinShortcut } from "../ProjectPinButton";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { useSortedProjectGroups } from "../CommandPaletteLookups";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
+import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { Text } from "../ui/text";
+import { DacreWordmark } from "../DacreWordmark";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { DraftProjectName } from "./DraftProjectName";
 import { TriageDraftHero } from "./TriageDraftHero";
@@ -56,13 +62,16 @@ interface DraftHeroHeadlineProps {
  * launcher list them (pen fsQuY): pinned projects, the most recent others, a
  * way to every project, then the no-project and add-project rows.
  */
-export function useProjectPickerModel(activeProjectRef: ScopedProjectRef | null) {
+export function useProjectPickerModel(
+  activeProjectRef: ScopedProjectRef | null,
+  /** The draft a project added from the picker takes along. */
+  draftId: DraftId | null = null,
+) {
   const messages = useMessages();
   const projects = useProjects();
   const { environments } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
-  const openAddProject = () => openCommandPalette({ open: "add-project" });
+  const openAddProject = () => openCommandPalette({ open: "add-project", draftId });
   const openAllProjects = () => openCommandPalette({ open: "new-thread-in" });
   const { scratchEnvironmentId, scratchWorkspaceRootFor, scratchUnavailableReason } =
     useScratchProject();
@@ -123,7 +132,6 @@ export function useProjectPickerModel(activeProjectRef: ScopedProjectRef | null)
   const hiddenProjectCount = menuEntries.length - pinnedEntries.length - recentEntries.length;
   return {
     projects,
-    projectGroupingSettings,
     primaryEnvironmentId,
     environments,
     activeProjectGroup,
@@ -212,26 +220,24 @@ export function ProjectPickerRows({
         {...(onFocusEntry ? { onFocus: () => onFocusEntry(entry) } : {})}
         action={
           model.canPinProjectGroup(group) ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    variant="ghost-muted"
-                    size="icon-micro"
-                    aria-label={
-                      pinned
-                        ? gt("Unpin {name}", { name: group.displayName })
-                        : gt("Pin {name}", { name: group.displayName })
-                    }
-                    aria-pressed={pinned}
-                    onClick={() => model.toggleProjectGroupPin(group)}
-                  />
-                }
-              >
-                {pinned ? <PinOffIcon /> : <PinIcon />}
-              </TooltipTrigger>
-              <TooltipPopup side="top">{pinned ? gt("Unpin") : gt("Pin")}</TooltipPopup>
-            </Tooltip>
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  variant="ghost-muted"
+                  size="icon-micro"
+                  aria-label={
+                    pinned
+                      ? gt("Unpin {name}", { name: group.displayName })
+                      : gt("Pin {name}", { name: group.displayName })
+                  }
+                  aria-pressed={pinned}
+                  onClick={() => model.toggleProjectGroupPin(group)}
+                />
+              }
+              label={pinned ? gt("Unpin") : gt("Pin")}
+            >
+              {pinned ? <PinOffIcon /> : <PinIcon />}
+            </SharedTooltipTrigger>
           ) : null
         }
       />
@@ -293,12 +299,10 @@ export function DraftHeroHeadline({
   activeProjectTitle,
 }: DraftHeroHeadlineProps) {
   const gt = useGT();
-  const model = useProjectPickerModel(activeProjectRef);
+  const model = useProjectPickerModel(activeProjectRef, draftId);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const nowMinute = useNowMinute();
   const { projects, environments, activeProjectKey, scratchTargetEnvironmentId } = model;
-  const setLogicalProjectDraftThreadId = useComposerDraftStore(
-    (store) => store.setLogicalProjectDraftThreadId,
-  );
-  const getComposerDraft = useComposerDraftStore((store) => store.getComposerDraft);
   // A boolean, so typing in a draft does not re-render the hero.
   const isTriageDraftPrompt = useComposerDraftStore((store) =>
     draftId ? isTriagePrompt(store.getComposerDraft(draftId)?.prompt ?? "") : false,
@@ -329,19 +333,14 @@ export function DraftHeroHeadline({
       ? `${session.environmentId}:${session.projectId}:${session.logicalProjectKey}`
       : null;
   };
-  // Retargeting an empty draft would overwrite the project's draft and strand browser tabs.
-  const selectProject = (project: (typeof projects)[number], logicalProjectKey: string) => {
+  const selectProject = (project: (typeof projects)[number]) => {
     if (!draftId) {
       return;
     }
     pendingScratchRef.current = null;
-    const projectRef = scopeProjectRef(project.environmentId, project.id);
-    if (!composerDraftHasUserContent(getComposerDraft(draftId))) {
-      void openProjectDraft(projectRef);
-      return;
+    if (!moveDraftToProject(draftId, project)) {
+      void openProjectDraft(scopeProjectRef(project.environmentId, project.id));
     }
-    setLogicalProjectDraftThreadId(logicalProjectKey, projectRef, draftId);
-    seedDraftModelSelection(draftId, projectRef);
   };
   const startScratch = async (): Promise<boolean> => {
     if (scratchTargetEnvironmentId === null || isScratchDraft) {
@@ -355,15 +354,12 @@ export function DraftHeroHeadline({
       return false;
     }
     pendingScratchRef.current = null;
-    selectProject(
-      project,
-      deriveLogicalProjectKeyFromSettings(project, model.projectGroupingSettings),
-    );
+    selectProject(project);
     return true;
   };
   const chooseEntry = (entry: ProjectPickerEntry) => {
     if (entry.group.projectKey === activeProjectKey && !isScratchDraft) return;
-    selectProject(entry.targetProject, entry.group.projectKey);
+    selectProject(entry.targetProject);
   };
 
   // The hero used to be a sentence; screen readers still get one.
@@ -387,33 +383,88 @@ export function DraftHeroHeadline({
     );
   }
 
+  const chipLabel = isScratchDraft
+    ? gt("No project")
+    : hasResolvedProject
+      ? activeProjectTitle
+      : model.canChooseProject
+        ? gt("Choose a project")
+        : gt("Add a project");
+  // The picker closes before an action opens the palette over it.
+  const closingModel = {
+    ...model,
+    openAddProject: () => {
+      setPickerOpen(false);
+      model.openAddProject();
+    },
+  };
+
+  const hour = new Date(nowMinute).getHours();
+  const greeting =
+    hour >= 5 && hour < 12
+      ? gt("Good morning. What's next?")
+      : hour >= 12 && hour < 18
+        ? gt("Good afternoon. What's next?")
+        : gt("Good evening. What's next?");
+
   return (
-    <div className="mx-auto flex max-h-full min-h-0 w-full max-w-110 flex-col">
+    <div className="mx-auto flex w-full max-w-110 flex-col items-center gap-3 text-center motion-safe:animate-hero-in">
+      <DacreWordmark aria-hidden className="mb-2 h-10 w-auto text-dim-foreground" />
       <h1 className="sr-only">{headingLabel}</h1>
-      <div
-        role="list"
-        aria-label={gt("Projects")}
-        className="flex min-h-0 flex-col gap-0.5 overflow-y-auto"
-      >
-        <ProjectPickerRows
-          model={model}
-          groupLabels
-          selectedProjectKey={isScratchDraft ? null : activeProjectKey}
-          scratchSelected={isScratchDraft}
-          onChooseEntry={chooseEntry}
-          onAllProjects={() =>
-            openCommandPalette({
-              open: "new-thread-in",
-              onSelectProject: (project) =>
-                selectProject(
-                  project,
-                  deriveLogicalProjectKeyFromSettings(project, model.projectGroupingSettings),
-                ),
-            })
+      <Text aria-hidden variant="title" tone="strong" render={<p />}>
+        {greeting}
+      </Text>
+      <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="ghost-muted"
+              size="sm"
+              aria-label={gt("Project: {project}", { project: chipLabel })}
+            />
           }
-          onNoProject={() => void startScratch()}
-        />
-      </div>
+        >
+          {activeProject && !isScratchDraft ? (
+            <ProjectFavicon project={activeProject} className="size-4 shrink-0" />
+          ) : isScratchDraft ? (
+            <MessageSquareDashedIcon />
+          ) : (
+            <FoldersIcon />
+          )}
+          <span className="min-w-0 truncate">{chipLabel}</span>
+          <ChevronDownIcon />
+        </PopoverTrigger>
+        <PopoverPopup width="lg" padding="compact">
+          <div
+            role="list"
+            aria-label={gt("Projects")}
+            className="flex max-h-[min(26rem,60vh)] min-h-0 flex-col gap-0.5 overflow-y-auto"
+          >
+            <ProjectPickerRows
+              model={closingModel}
+              groupLabels
+              concise
+              selectedProjectKey={isScratchDraft ? null : activeProjectKey}
+              scratchSelected={isScratchDraft}
+              onChooseEntry={(entry) => {
+                setPickerOpen(false);
+                chooseEntry(entry);
+              }}
+              onAllProjects={() => {
+                setPickerOpen(false);
+                openCommandPalette({
+                  open: "new-thread-in",
+                  onSelectProject: (project) => selectProject(project),
+                });
+              }}
+              onNoProject={() => {
+                setPickerOpen(false);
+                void startScratch();
+              }}
+            />
+          </div>
+        </PopoverPopup>
+      </Popover>
     </div>
   );
 }

@@ -2,6 +2,53 @@
 
 Notable changes to Dacre. Versions follow [Semantic Versioning](https://semver.org/) once releases start.
 
+## 0.0.5
+
+### Added
+
+- Agents can restyle more of Dacre when you ask: the accent color, density, button style and chat width, as well as themes and light or dark mode. A notice names what changed, with **Undo**. **Customize** in the sidebar starts a thread for it.
+- A new thread greets you with three starter prompts above the composer; picking one fills the composer.
+
+### Changed
+
+- A quieter layout. The app rail is gone: **New thread**, **Home** and **Customize** sit at the top of the sidebar, and **Settings**, pull requests, issues and Usage at the bottom.
+- Threads are grouped under their projects by default. Turn it off in **Settings → General → Group threads by project**.
+- A new thread shows a greeting with a compact project picker in place of the project list.
+
+### Removed
+
+- Brain and Mission Control. Existing Brain notes stay in the database but are no longer shown or given to agents.
+
+### Fixed
+
+- A project whose folder OpenCode can no longer open no longer fails every provider refresh; it gets no OpenCode commands or skills until the folder is back.
+
+## 0.0.3
+
+### Added
+
+- Comment on a proposed plan before approving it: select part of the plan, choose **Cite in composer**, and add a comment. Each quote and comment reaches the agent, and selecting a quote returns to it in the plan.
+- A `Proposed plan` scenario for the free `Replay (dev)` provider.
+
+### Changed
+
+- Includes T3 Code changes up to upstream commit `57b5c6d4db`, 1,288 commits, under Dacre's names and design. Among them: <!-- rename-scan: T3 input on purpose -->
+  - Worktree layout commands run only after you approve them, and agents below Full access ask before a push runs repository hooks.
+  - Warnings when the host is short on memory or disk or overloaded, and a machine load row in thread details.
+  - Draw on an image before sending it, attach a folder on the desktop app, unlock password-protected previews, and preview Markdown files and Markdown code blocks in replies.
+  - Select several side-panel tabs to close or move them together, and cycle terminals with a shortcut.
+  - Jira Cloud and Jira Service Management issues, Gitea through `gt`, and HTTP quota sources for usage limits.
+  - Deleting a thread removes its history, and database upgrades show their progress at startup.
+  - A Polish translation (Dacre's own screens are still in English there).
+  - Fixes across providers, orchestration, recovery, pull request review, file previews and the composer.
+- Dacre no longer reads Antigravity usage limits from Google's internal APIs.
+
+### Fixed
+
+- A disabled item that explains why it is unavailable, such as a model or a filter, shows its tooltip again.
+- Comment timestamps in pull requests and issues open where "Open links in" says.
+- A long pull request or workflow search no longer ends in a broken emoji.
+
 ## 0.0.1 (unreleased)
 
 The first version of Dacre, a fork of [T3 Code](https://github.com/pingdotgg/t3code). <!-- rename-scan: T3 input on purpose -->

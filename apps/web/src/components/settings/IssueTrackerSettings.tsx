@@ -5,6 +5,7 @@ import {
   issueTrackerBindInput,
   issueTrackerBindingFor,
   issueTrackerBindings,
+  issueTrackerConnectFailure,
   issueTrackerScopeOptions,
   issueTrackerSummary,
 } from "@dacre/client-runtime/state/issue-trackers";
@@ -30,12 +31,13 @@ import { useEnvironmentQuery } from "../../state/query";
 import { issueTrackerEnvironment } from "../../state/issueTrackers";
 import { useProjects, useServerConfigs } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { LinearIcon } from "../Icons";
+import { JiraIcon, LinearIcon } from "../Icons";
 import { cn } from "~/lib/utils";
 
 import { CheckboxMark } from "../ui/checkbox";
 import { Button, InlineButton } from "../ui/button";
 import { Collapsible, CollapsibleContent } from "../ui/collapsible";
+import { Input } from "../ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Skeleton } from "../ui/skeleton";
@@ -48,6 +50,7 @@ type TrackerIcon = ElementType<{ className?: string }>;
 
 /** Web art per tracker kind; the server supplies everything else about a tracker. */
 const TRACKER_ICONS: Partial<Record<string, TrackerIcon>> = {
+  jira: JiraIcon,
   linear: LinearIcon,
 };
 
@@ -202,18 +205,24 @@ function TrackerRow({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [drafts, setDrafts] = useState<Readonly<Record<string, string>>>(tracker.fields ?? {});
 
   const submit = async (token: string | null) => {
+    const fields = token === null ? {} : credentialFields(tracker, drafts, gt);
+    if (typeof fields === "string") {
+      setFailure(fields);
+      return false;
+    }
     setBusy(true);
     setFailure(null);
     const result = await connect({
       environmentId,
-      input: { tracker: tracker.tracker, accountId: tracker.accountId, token },
+      input: { tracker: tracker.tracker, accountId: tracker.accountId, token, ...fields },
     });
     setBusy(false);
     if (result._tag === "Success") return true;
     const error = squashAtomCommandFailure(result);
-    setFailure(error instanceof Error ? error.message : gt("The request failed."));
+    setFailure(issueTrackerConnectFailure(error) ?? gt("The request failed."));
     return false;
   };
 
@@ -274,6 +283,13 @@ function TrackerRow({
           {/* Locked while saving, so an edit made mid-request is not overwritten by the saved value. */}
           <fieldset disabled={!canEdit || busy} className="contents">
             <div className="mb-3 ms-4 me-3 border-s border-divider ps-3 sm:me-4 sm:ps-4 *:not-first:border-t *:not-first:border-divider">
+              <CredentialFieldRows
+                className="rounded-none px-0 py-2.5 sm:px-0"
+                tracker={tracker}
+                inputId={inputId}
+                values={drafts}
+                onChange={setDrafts}
+              />
               <SettingsRow
                 className="rounded-none px-0 py-2.5 sm:px-0"
                 title={<label htmlFor={inputId}>{tracker.credential.label}</label>}
@@ -468,6 +484,57 @@ function ProjectBindings({
   );
 }
 
+/** What a tracker needs beside its secret, such as a Jira site and email. */
+function CredentialFieldRows({
+  className,
+  tracker,
+  inputId,
+  values,
+  onChange,
+}: {
+  readonly className?: string;
+  readonly tracker: IssueTrackerConnection;
+  readonly inputId: string;
+  readonly values: Readonly<Record<string, string>>;
+  readonly onChange: (values: Readonly<Record<string, string>>) => void;
+}) {
+  return (tracker.credential.fields ?? []).map((field) => (
+    <SettingsRow
+      key={field.key}
+      className={className}
+      title={<label htmlFor={`${inputId}-${field.key}`}>{field.label}</label>}
+      control={
+        <div className="w-full min-w-0 @min-[32rem]/settings-row:w-64">
+          <Input
+            id={`${inputId}-${field.key}`}
+            size="sm"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={field.placeholder ?? undefined}
+            value={values[field.key] ?? ""}
+            onChange={(event) => onChange({ ...values, [field.key]: event.target.value })}
+          />
+        </div>
+      }
+    />
+  ));
+}
+
+/** The tracker's `credential.fields` for a connect request, or what to say about an empty one. */
+function credentialFields(
+  tracker: IssueTrackerConnection,
+  values: Readonly<Record<string, string>>,
+  gt: ReturnType<typeof useGT>,
+): { readonly fields?: Record<string, string> } | string {
+  const fields = tracker.credential.fields ?? [];
+  const missing = fields.find((field) => !values[field.key]?.trim());
+  if (missing) return gt("Enter the {field} first.", { field: missing.label.toLowerCase() });
+  if (fields.length === 0) return {};
+  return {
+    fields: Object.fromEntries(fields.map((field) => [field.key, values[field.key]!.trim()])),
+  };
+}
+
 /** A credential for another account of the tracker, added from the section header. */
 function AddAccountRow({
   environmentId,
@@ -486,14 +553,20 @@ function AddAccountRow({
   });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [values, setValues] = useState<Readonly<Record<string, string>>>({});
   const inputId = `issue-tracker-${tracker.tracker}-add-account-${environmentId}`;
 
   const submit = async (token: string) => {
+    const fields = credentialFields(tracker, values, gt);
+    if (typeof fields === "string") {
+      setFailure(fields);
+      return;
+    }
     setBusy(true);
     setFailure(null);
     const result = await connect({
       environmentId,
-      input: { tracker: tracker.tracker, token, addAccount: true },
+      input: { tracker: tracker.tracker, token, addAccount: true, ...fields },
     });
     setBusy(false);
     if (result._tag === "Success") {
@@ -501,11 +574,17 @@ function AddAccountRow({
       return;
     }
     const error = squashAtomCommandFailure(result);
-    setFailure(error instanceof Error ? error.message : gt("The request failed."));
+    setFailure(issueTrackerConnectFailure(error) ?? gt("The request failed."));
   };
 
   return (
     <fieldset disabled={!canEdit || busy} className="contents">
+      <CredentialFieldRows
+        tracker={tracker}
+        inputId={inputId}
+        values={values}
+        onChange={setValues}
+      />
       <SettingsRow
         leading={Icon ? <Icon /> : null}
         title={<label htmlFor={inputId}>{tracker.credential.label}</label>}

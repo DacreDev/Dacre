@@ -94,6 +94,7 @@ const WSL_FORWARDED_ENV_NAMES = [
   "OPENAI_API_KEY",
   "ANTHROPIC_API_KEY",
   "DACRE_TELEMETRY_ENABLED",
+  "DO_NOT_TRACK",
   "DACRE_FEATURE_FLAGS",
   // Otherwise the WSL server keeps exporting to endpoints from the bootstrap.
   "DACRE_OTEL_SDK_DISABLED",

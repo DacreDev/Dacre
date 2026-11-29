@@ -1,4 +1,5 @@
 import { EnvironmentId } from "@dacre/contracts";
+import { Link } from "@tanstack/react-router";
 import { T, useGT } from "gt-react";
 import {
   FolderOpenIcon,
@@ -17,6 +18,7 @@ import { usePrimaryEnvironmentId } from "../../state/environments";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
 import { useSettingsScope } from "./SettingsScopeContext";
 import {
@@ -24,6 +26,7 @@ import {
   SettingsEmptyTile,
   SettingsEmptyTiles,
   SettingsPageContainer,
+  SettingsRow,
   SettingsSection,
 } from "./settingsLayout";
 import { useSettingsProjectGroups } from "./useSettingsProjectGroups";
@@ -35,7 +38,8 @@ import {
 } from "./settingsScopeAxis";
 
 export function ProjectsSettings() {
-  const { search: value, scope, selectScope } = useSettingsScope();
+  const gt = useGT();
+  const { search: value, scope, selectScope, environment } = useSettingsScope();
   const unavailable =
     scope.kind === "unavailable" ? (
       <SettingsPageContainer>
@@ -62,6 +66,23 @@ export function ProjectsSettings() {
       (scope.reason === "project-missing" || scope.reason === "checkout-missing"));
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {environment ? (
+        <div className="shrink-0 border-b border-divider px-6 py-3">
+          <SettingsRow
+            title={gt("Import projects and their threads")}
+            description={environment.label}
+            control={
+              <Button
+                size="sm"
+                variant="secondary"
+                render={<Link to="/welcome" hash={`projects:${environment.environmentId}`} />}
+              >
+                <T context="verb, opens a page">Open</T>
+              </Button>
+            }
+          />
+        </div>
+      ) : null}
       {value.project && projectScope ? (
         <ProjectSettingsPanel
           projectKey={value.project}
@@ -153,6 +174,7 @@ function ProjectChooser() {
             </SettingsEmptyTile>
           </SettingsEmptyTiles>
         </SettingsEmptyState>
+        <ProjectActionsSettings />
       </SettingsPageContainer>
     );
   }
@@ -203,6 +225,7 @@ function ProjectChooser() {
           })}
         </div>
       </SettingsSection>
+      <ProjectActionsSettings />
     </SettingsPageContainer>
   );
 }

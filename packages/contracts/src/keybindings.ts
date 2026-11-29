@@ -100,6 +100,8 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "terminal.splitVertical",
   "terminal.new",
   "terminal.close",
+  "terminal.previous",
+  "terminal.next",
   "rightPanel.toggle",
   "threadPanel.toggle",
   "rightPanel.toggleMaximized",
@@ -120,7 +122,6 @@ export const STATIC_KEYBINDING_COMMANDS = [
   "projectSearch.toggle",
   "symbols.search",
   "usage.open",
-  "brain.open",
   "theme.select",
   "appearance.cycle",
   "themeEditor.toggle",
@@ -175,7 +176,11 @@ export const SCRIPT_RUN_COMMAND_PATTERN = Schema.TemplateLiteral([
  * Commands that no longer do anything. They still decode, so a keybindings.json
  * that names one stays valid; settings no longer offers them.
  */
-const RETIRED_KEYBINDING_COMMANDS = ["rightPanel.new", "rightPanel.toggleMaximized"] as const;
+const RETIRED_KEYBINDING_COMMANDS = [
+  "rightPanel.new",
+  "rightPanel.toggleMaximized",
+  "brain.open",
+] as const;
 
 export const KeybindingCommand = Schema.Union([
   Schema.Literals(STATIC_KEYBINDING_COMMANDS),

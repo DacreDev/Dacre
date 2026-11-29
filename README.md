@@ -19,9 +19,8 @@ Dacre is an open-source desktop and web app for running **Claude Code, Codex, Cu
 
 ## What you can do with Dacre
 
-- **Coordinate parallel work.** Give each task its own [Git worktree](./docs/user/source-control.md). Use Mission Control to see which agents are running, waiting for input, or finished.
+- **Coordinate parallel work.** Give each task its own [Git worktree](./docs/user/source-control.md).
 - **Review changes in place.** Read diffs, see which tests and other checks ran and how they exited, ask a second agent for a review, or revert an individual file.
-- **Keep project context across sessions.** Brain gives agents a searchable local store for project conventions, decisions, and known issues. You can edit, pin, or remove entries.
 - **Choose how an agent works.** Switch between modes such as Ask, Plan, Debug, and Review, or define your own. Set up [MCP servers](./docs/user/mcp-servers.md) once and share them with compatible providers.
 - **Work locally or connect to another machine.** Use split panes, an integrated terminal, and browser and file previews, including 3D models. Connect to your agent host over your [local network or Tailscale](./docs/user/remote-access.md). Dacre's telemetry is off by default.
 
