@@ -642,6 +642,86 @@ it.layer(layer)("OpenCodeDriver runtime selection", (it) => {
       }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
   );
 
+  it.effect.each(["fails", "never answers"] as const)(
+    "lists nothing for the one workspace OpenCode %s to list, warning once",
+    (listing) =>
+      Effect.gen(function* () {
+        const warnings: Array<unknown> = [];
+        const logger = Logger.make(({ logLevel, message }) => {
+          if (logLevel === "Warn") warnings.push(message);
+        });
+        const http = HttpClient.make((request) => {
+          const path = new URL(request.url).pathname;
+          const directory = Option.getOrUndefined(
+            UrlParams.getFirst(request.urlParams, "location[directory]"),
+          );
+          const json = (body: unknown, status = 200) =>
+            Effect.succeed(HttpClientResponse.fromWeb(request, Response.json(body, { status })));
+          // OpenCode 2 answers this way for a project folder deleted after Dacre opened it.
+          if (directory?.endsWith("removed-folder")) {
+            return listing === "never answers"
+              ? Effect.never
+              : json(
+                  {
+                    _tag: "LocationNotFoundError",
+                    location: { directory },
+                    message: `Location not found: ${directory}`,
+                  },
+                  404,
+                );
+          }
+          switch (path) {
+            case "/api/info":
+              return json(JSON.parse(OPENCODE_2_RESPONSES["/api/info"].body));
+            case "/api/event":
+              return Effect.succeed(
+                HttpClientResponse.fromWeb(
+                  request,
+                  new Response(new ReadableStream(), {
+                    headers: { "content-type": "text/event-stream" },
+                  }),
+                ),
+              );
+            case "/api/model":
+            case "/api/provider":
+              return json({ location: { directory: directory ?? "/work" }, data: [] });
+            case "/api/command":
+            case "/api/skill":
+              return json(JSON.parse(OPENCODE_2_WORKSPACE_RESPONSES[path].body));
+            default:
+              return json({ _tag: "NotFoundError", message: "not found" }, 404);
+          }
+        });
+        const instance = yield* create({ serverUrl: "http://127.0.0.1:4096" }, http);
+        const scan = (cwd: string) =>
+          Effect.gen(function* () {
+            const read = yield* instance.snapshotForCwd!(cwd).pipe(Effect.forkChild);
+            yield* TestClock.adjust("30 seconds");
+            return yield* Fiber.join(read);
+          }).pipe(Effect.provide(Logger.layer([logger])));
+
+        for (const attempt of [1, 2]) {
+          const unlisted = yield* scan("/work/removed-folder");
+          assert.deepStrictEqual(unlisted.skills, [], `scan ${attempt}`);
+          assert.deepStrictEqual(
+            unlisted.slashCommands.map((command) => command.name),
+            ["compact"],
+          );
+          // Either flag would make the registry rescan the folder on every refresh.
+          assert.isUndefined(unlisted.slashCommandsPending);
+          assert.isUndefined(unlisted.workspaceModelsPending);
+        }
+        assert.include(
+          (yield* scan("/work")).skills.map((skill) => skill.name),
+          "plum",
+        );
+        assert.strictEqual(
+          warnings.filter((message) => String(message).includes("/work/removed-folder")).length,
+          1,
+        );
+      }).pipe(Effect.scoped, Effect.provide(TestClock.layer())),
+  );
+
   it.effect("caches a cold OpenCode 2 directory's skills only after its scan ends", () =>
     Effect.gen(function* () {
       // OpenCode 2.2.7: touching a location lists it as loaded with built-in commands and skills

@@ -839,6 +839,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(dacre-mo
   --animate-page-in: page-in 200ms cubic-bezier(0.2, 0, 0, 1) both;
   --animate-row-in: row-in 180ms cubic-bezier(0.2, 0, 0, 1) both;
   --animate-message-in: message-in 180ms cubic-bezier(0.2, 0, 0, 1) both;
+  /* The new-thread greeting resolves from a soft blur once; the blur ends with the animation. */
+  --animate-hero-in: hero-in 420ms cubic-bezier(0.2, 0, 0, 1) both;
   --animate-surface-in: surface-in 120ms ease-out both;
   --color-warning-foreground: var(--warning-foreground);
   --color-warning: var(--warning);
@@ -3066,6 +3068,13 @@ html[data-theme-id]:not([data-theme-id=""]):not(.black-chrome) {
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(6px);
   }
 }
 @keyframes row-in {

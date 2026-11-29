@@ -714,6 +714,18 @@ export function environmentThemeFileHasColors(file: EnvironmentThemeFile): boole
   );
 }
 
+/** A client's Undo of the theme sets from `since`, its earliest `defaultThemeSetAt`, onward. */
+export const ServerUndoThemeChangeInput = Schema.Struct({
+  since: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)),
+});
+export type ServerUndoThemeChangeInput = typeof ServerUndoThemeChangeInput.Type;
+
+/** The published themes put back as they were before those sets replaced them. */
+export const ServerUndoThemeChangeResult = Schema.Struct({
+  restored: Schema.Array(EnvironmentThemeId),
+});
+export type ServerUndoThemeChangeResult = typeof ServerUndoThemeChangeResult.Type;
+
 /** tailnet means this machine's Tailscale interface; other private addresses are lan. */
 export const ServerDirectEndpointKind = Schema.Literals(["lan", "tailnet"]);
 export type ServerDirectEndpointKind = typeof ServerDirectEndpointKind.Type;

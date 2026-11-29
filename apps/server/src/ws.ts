@@ -2781,6 +2781,8 @@ export const layerWsRpc = (
               : serverSettings.updateProviderInstance(providerInstanceMutation, nextPatch);
             return ServerSettings.redactServerSettingsForClient(settings, settingsClient);
           }),
+        [WS_METHODS.serverUndoThemeChange]: ({ since }) =>
+          environmentTheme.undo(since).pipe(Effect.map((restored) => ({ restored }))),
         [WS_METHODS.serverDiscoverSourceControl]: (_input) => sourceControlDiscovery.discover,
         [WS_METHODS.serverCheckSecretSource]: (input) => secretCheck.check(input.source),
         [WS_METHODS.serverTestMcpServer]: (input) => mcpServerTest.test(input.id),

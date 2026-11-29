@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { HouseIcon, PaletteIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -19,6 +19,9 @@ export interface SidebarThreadHeaderProps {
   hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
+  homeActive: boolean;
+  onHome: () => void;
+  onCustomize: () => void;
   newThreadDisabled: boolean;
   newThreadShortcutLabel: string | null | undefined;
   searchInputRef: RefObject<HTMLInputElement | null>;
@@ -35,6 +38,9 @@ export function SidebarThreadHeader({
   hasProjects,
   projectScope,
   onNewThread,
+  homeActive,
+  onHome,
+  onCustomize,
   newThreadDisabled,
   newThreadShortcutLabel,
   searchInputRef,
@@ -69,6 +75,22 @@ export function SidebarThreadHeader({
       >
         <SquarePenIcon />
         <span className="min-w-0 truncate">{gt("New thread")}</span>
+      </SharedTooltipTrigger>
+      <SidebarMenuButton
+        type="button"
+        isActive={homeActive}
+        aria-current={homeActive ? "page" : undefined}
+        onClick={onHome}
+      >
+        <HouseIcon />
+        <span className="min-w-0 truncate">{gt("Home")}</span>
+      </SidebarMenuButton>
+      <SharedTooltipTrigger
+        render={<SidebarMenuButton type="button" onClick={onCustomize} />}
+        label={gt("Ask an agent to restyle Dacre")}
+      >
+        <PaletteIcon />
+        <span className="min-w-0 truncate">{gt("Customize")}</span>
       </SharedTooltipTrigger>
       <div className="flex items-center gap-1">
         <InputGroup size="sidebar" className="min-w-0 flex-1">

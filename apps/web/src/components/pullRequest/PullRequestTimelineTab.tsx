@@ -595,6 +595,7 @@ export function PullRequestTimelineTab({
 
   return (
     <LegendList<PullRequestRailEntry>
+      recycleItems={false}
       ref={(list: LegendListRef | null) => scrollerRef?.(list?.getScrollableNode() ?? null)}
       data={ordered}
       extraData={{

@@ -104,7 +104,7 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
-import { type AnyRouter, useRouter } from "@tanstack/react-router";
+import { type AnyRouter, useLocation, useRouter } from "@tanstack/react-router";
 
 import {
   isAtomCommandInterrupted,
@@ -149,6 +149,7 @@ import {
   useThreadActions,
 } from "../hooks/useThreadActions";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
+import { useStartNoProjectThread } from "../hooks/useStartNoProjectThread";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { useProjectPin } from "../hooks/useProjectGroupUpdate";
 import { useSidebarProjectGroups } from "../hooks/useSidebarProjectGroups";
@@ -1063,6 +1064,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
   const router = useRouter();
+  const homeActive = useLocation({ select: (location) => location.pathname === "/home" });
   const { isMobile, setOpenMobile } = useSidebar();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const sidebarFontFamily = useClientSettings((s) => s.fontFamilySans);
@@ -1133,6 +1135,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const sidebarProjectFolders = useClientSettings((settings) => settings.sidebarProjectFolders);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const newThreadContext = useHandleNewThread();
+  const startNoProjectThread = useStartNoProjectThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -3335,6 +3338,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     });
   };
 
+  const handleHomeClick = () => {
+    if (isMobile) setOpenMobile(false);
+    void router.navigate({ to: "/home" });
+  };
+  // A thread without a project, asking an agent to restyle Dacre with its theme tools.
+  const handleCustomizeClick = () => {
+    if (isMobile) setOpenMobile(false);
+    void startNoProjectThread("Restyle Dacre: ");
+  };
+
   const newThreadShortcutLabel =
     shortcutLabelForCommand(keybindings, "chat.new") ??
     shortcutLabelForCommand(keybindings, "chat.newLocal");
@@ -3572,6 +3585,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 </Combobox>
               }
               onNewThread={handleNewThreadClick}
+              homeActive={homeActive}
+              onHome={handleHomeClick}
+              onCustomize={handleCustomizeClick}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
               searchInputRef={threadSearchInputRef}

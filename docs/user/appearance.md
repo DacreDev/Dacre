@@ -74,13 +74,19 @@ If a rule hides something you need, run `dacre theme set rose` on the server to 
 built-in theme, or press **Cmd+Option+A** on macOS or **Ctrl+Alt+A** on Windows/Linux to pick
 another theme.
 
-### Ask an agent
+## Ask an agent to restyle Dacre
 
-An agent on the same machine as the server can restyle Dacre for you. Ask it to change the look,
-for example "make Dacre's chat header taller" or "give Dacre a solarized theme". It publishes
-an [environment theme](#environment-themes) with colors and CSS, and web and desktop clients of that
-server switch to it. It can also switch them to light, dark, or system mode. The thread must run
-in Full access. Ask the agent to set a built-in theme to undo it.
+An agent can restyle Dacre for you. Choose **Customize** in the sidebar to start a thread for it, or ask in any thread, for example "give Dacre a solarized theme
+for light and dark mode", "make Dacre compact with flat buttons", or "make the chat header taller".
+It can publish an [environment theme](#environment-themes) with colors and CSS, switch between
+light, dark, and system mode, and set the accent color, density, style, and chat width from
+**Settings → Appearance**. The accent color applies to the Dacre theme; other themes bring their
+own.
+
+The web app the agent's server serves, and the desktop app on that machine, switch to the new look
+and show a notice naming what changed. Choose **Undo** in the notice to return to your previous
+theme and options, including an earlier version of a theme the agent edited. You can also change
+them back in **Settings → Appearance**. The agent's thread must run in Full access.
 
 ## Environment themes
 

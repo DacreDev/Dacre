@@ -374,6 +374,18 @@ export const AccentColor = Schema.Literals(ACCENT_COLORS);
 export type AccentColor = typeof AccentColor.Type;
 export const DEFAULT_ACCENT_COLOR: AccentColor = "blue";
 
+/**
+ * Settings › Appearance options that clients apply once per set, like the default theme. A set
+ * holds only what it changed, and a value this client does not know is dropped.
+ */
+export const DefaultLookPreference = Schema.Struct({
+  accentColor: ForwardCompatibleOptional(AccentColor),
+  interfaceDensity: ForwardCompatibleOptional(InterfaceDensity),
+  surfaceStyle: ForwardCompatibleOptional(SurfaceStyle),
+  chatWidth: ForwardCompatibleOptional(ChatWidth),
+});
+export type DefaultLookPreference = typeof DefaultLookPreference.Type;
+
 /** How wide inline HTML previews grow: "chat" keeps them in the chat column. */
 export const HtmlPreviewWidth = Schema.Literals(["chat", "wide", "full"]);
 export type HtmlPreviewWidth = typeof HtmlPreviewWidth.Type;
@@ -1736,6 +1748,10 @@ export const ServerSettings = Schema.Struct({
   defaultAppearanceSetAt: Schema.String.check(Schema.isMaxLength(64)).pipe(
     Schema.withDecodingDefault(Effect.succeed("")),
   ),
+  defaultLook: DefaultLookPreference.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
+  defaultLookSetAt: Schema.String.check(Schema.isMaxLength(64)).pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
   environmentIcon: ForwardCompatibleNullable(EnvironmentMachineKind).pipe(
     Schema.withDecodingDefault(Effect.succeed(null)),
   ),
@@ -2161,6 +2177,9 @@ export const ServerSettingsPatch = Schema.Struct({
   defaultThemeSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
   defaultAppearance: Schema.optionalKey(DefaultAppearancePreference),
   defaultAppearanceSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
+  /** Replaces the stored look whole, so an option the last set left out is not applied again. */
+  defaultLook: Schema.optionalKey(DefaultLookPreference),
+  defaultLookSetAt: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(64))),
   environmentIcon: Schema.optionalKey(Schema.NullOr(EnvironmentMachineKind)),
   defaultThreadEnvMode: Schema.optionalKey(Schema.NullOr(ThreadEnvMode)),
   newWorktreesStartFromOrigin: Schema.optionalKey(Schema.Boolean),
@@ -2225,7 +2244,14 @@ export type ServerSettingsPatch = typeof ServerSettingsPatch.Type;
 
 /** The theme service sets theme defaults after it validates them, so clients cannot. */
 export const ClientServerSettingsPatch = ServerSettingsPatch.mapFields(
-  Struct.omit(["defaultTheme", "defaultThemeSetAt", "defaultAppearance", "defaultAppearanceSetAt"]),
+  Struct.omit([
+    "defaultTheme",
+    "defaultThemeSetAt",
+    "defaultAppearance",
+    "defaultAppearanceSetAt",
+    "defaultLook",
+    "defaultLookSetAt",
+  ]),
 );
 
 /** The host runs saved project scripts, some without anyone asking: on worktree creation and on settle. */

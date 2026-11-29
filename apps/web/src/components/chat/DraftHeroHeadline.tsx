@@ -34,6 +34,7 @@ import {
   buildSidebarProjectPickerEntries,
   projectGroupsSpanEnvironments,
 } from "~/sidebarProjectGrouping";
+import { useNowMinute } from "~/hooks/useNowMinute";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { ProjectEnvironmentBadge } from "../ProjectEnvironmentBadge";
@@ -44,6 +45,8 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { Text } from "../ui/text";
+import { DacreWordmark } from "../DacreWordmark";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import { DraftProjectName } from "./DraftProjectName";
 import { TriageDraftHero } from "./TriageDraftHero";
@@ -298,6 +301,7 @@ export function DraftHeroHeadline({
   const gt = useGT();
   const model = useProjectPickerModel(activeProjectRef, draftId);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const nowMinute = useNowMinute();
   const { projects, environments, activeProjectKey, scratchTargetEnvironmentId } = model;
   // A boolean, so typing in a draft does not re-render the hero.
   const isTriageDraftPrompt = useComposerDraftStore((store) =>
@@ -395,9 +399,21 @@ export function DraftHeroHeadline({
     },
   };
 
+  const hour = new Date(nowMinute).getHours();
+  const greeting =
+    hour >= 5 && hour < 12
+      ? gt("Good morning. What's next?")
+      : hour >= 12 && hour < 18
+        ? gt("Good afternoon. What's next?")
+        : gt("Good evening. What's next?");
+
   return (
-    <div className="mx-auto flex w-full max-w-110 flex-col items-center">
+    <div className="mx-auto flex w-full max-w-110 flex-col items-center gap-3 text-center motion-safe:animate-hero-in">
+      <DacreWordmark aria-hidden className="mb-2 h-10 w-auto text-dim-foreground" />
       <h1 className="sr-only">{headingLabel}</h1>
+      <Text aria-hidden variant="title" tone="strong" render={<p />}>
+        {greeting}
+      </Text>
       <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
         <PopoverTrigger
           render={

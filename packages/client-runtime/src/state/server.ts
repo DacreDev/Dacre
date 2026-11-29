@@ -2089,6 +2089,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:check-otlp-endpoint",
       tag: WS_METHODS.serverCheckOtlpEndpoint,
     }),
+    undoThemeChange: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:undo-theme-change",
+      tag: WS_METHODS.serverUndoThemeChange,
+    }),
     checkSecretSource: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:check-secret-source",
       tag: WS_METHODS.serverCheckSecretSource,

@@ -1,3 +1,5 @@
+import { DEFAULT_CLIENT_SETTINGS } from "@dacre/contracts";
+
 import { THEME_COLOR_ROLES } from "./themePalettes.ts";
 
 const FETCHES_BY_STRING = /image-set\(|\bsrc\(/i;
@@ -166,14 +168,26 @@ export const THEME_CSS_HOOKS = [
   { selector: '[data-slot="scroll-area-thumb"]', styles: "overlay scrollbar thumb" },
 ] as const;
 
+const LOOK_DEFAULTS = (["accentColor", "interfaceDensity", "surfaceStyle", "chatWidth"] as const)
+  .map((option) => `${option} \`${DEFAULT_CLIENT_SETTINGS[option]}\``)
+  .join(", ");
+
 /** What an agent needs to restyle the app. `dacre_theme_read` returns it. */
 export const THEME_GUIDE = [
   "Themes restyle Dacre on web and desktop. Mobile does not use them.",
   "",
-  "Colors: `canvas` and `accent` (hex) derive a full palette. `colors` overrides single roles, and `variants.light` or `variants.dark` does that for the other appearance. Prefer colors over CSS.",
-  `Roles: ${THEME_COLOR_ROLES.join(", ")}.`,
+  "Pick the smallest change that does what the user asked:",
+  "- Light, dark, or system mode: `appearance`.",
+  "- Settings › Appearance options, without publishing a theme: `interfaceDensity` (spacing), `surfaceStyle` (how buttons and the composer are painted), `chatWidth`, and `accentColor`. `accentColor` colors only the stock `dacre` theme; every other theme brings its own `accent`.",
+  "- New colors: publish a `theme`. Prefer colors over CSS, and add `css` only for what colors cannot do.",
   "",
-  "CSS: `css` applies after the app's styles. Use `.dark` or `:root:not(.dark)` for one appearance.",
+  "Colors: `canvas` and `accent` (hex) derive a full palette for the theme's `appearance`, and `colors` overrides single roles. Such a theme has one mode, and choosing it switches the user to that mode. For a theme that works in light and dark, also give `variants.light` or `variants.dark`: the other mode's roles. A variant starts from that mode's stock palette, so give it at least canvas, surface, text, textMuted, border, accent, accentForeground, sidebar, and sidebarForeground.",
+  `Roles: ${THEME_COLOR_ROLES.join(", ")}.`,
+  "canvas is behind the panes; surface, surfaceRaised, and surfaceOverlay are panels, cards, and menus; text and textMuted are body and secondary text; border and input outline controls, and focus is the focus ring; accent fills main buttons, links, and selections, with accentForeground on it; the sidebar roles paint the sidebar; messageSurface is the user's message bubble; the code and terminal roles paint code blocks and the terminal.",
+  "",
+  "Readable in every mode you give: text, textMuted, sidebarForeground, messageForeground, codeForeground, and placeholder need 4.5:1 contrast on the color behind them, as do accentForeground on accent and errorForeground on error. focus, input, and icons need 3:1. Keep surfaces a small step from canvas so panes read as layers, use one accent hue, and keep error and warning distinct from the accent.",
+  "",
+  "CSS: `css` applies after the app's styles, in both modes. Use `.dark` or `:root:not(.dark)` for one mode. A role is `var(--app-theme-<role in kebab case>)`, such as `var(--app-theme-text-muted)`, so a rule that uses it follows the mode.",
   "It cannot load files: no @import, no image-set(), and url() only with data: or #id.",
   'For a background image, copy a JPEG, PNG, or WebP file of up to 16 MB to `<themesDir>/<themeId>.jpg` (or .png, .webp), beside the theme file. CSS shows it with `var(--theme-background-image)`, such as `[data-workspace-area="conversation"] { background: var(--theme-background-image) center / cover no-repeat; }`. Delete the file to remove it. Do not embed images in `css`: it holds 100,000 characters.',
   "The app's own rules can be more specific. If a rule has no effect, add !important.",
@@ -185,5 +199,6 @@ export const THEME_GUIDE = [
   ...THEME_CSS_HOOKS.map((hook) => `- ${hook.selector}: ${hook.styles}`),
   "",
   "You cannot see the result. Make small changes, then ask the user how it looks.",
-  "To undo, set `dacre`, the stock Dacre theme, or another built-in theme. An empty `current` means the stock theme or no environment theme.",
+  "Each change shows the user a notice naming it, with Undo, which puts back their previous theme and options. Settings › Appearance changes them too.",
+  `To change it back yourself, set \`dacre\`, the stock Dacre theme, or another built-in theme. The options' defaults are ${LOOK_DEFAULTS}. An empty \`current\` means the stock theme or no environment theme.`,
 ].join("\n");

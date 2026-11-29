@@ -7,7 +7,7 @@ import { SidebarChromeFooter } from "./SidebarChrome";
 
 describe("sidebar footer", () => {
   // With no app rail, the footer is the only way to these places on a wide window.
-  it("shows Settings, Home and Usage on a desktop-width window", async () => {
+  it("shows Settings and Usage on a desktop-width window", async () => {
     await page.viewport(1280, 800);
     await using screen = await render(
       <SidebarProvider>
@@ -15,7 +15,7 @@ describe("sidebar footer", () => {
       </SidebarProvider>,
       { router: "/" },
     );
-    for (const name of ["Settings", "Home", "Usage"]) {
+    for (const name of ["Settings", "Usage"]) {
       await expect.element(screen.getByRole("button", { name, exact: true })).toBeVisible();
     }
   });

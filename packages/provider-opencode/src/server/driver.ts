@@ -171,6 +171,12 @@ function workspaceModelsFor(
     : { models: cwdModels.value, workspaceModels: cwdModels.value };
 }
 
+// OpenCode answered for the location without a listing, or not in time. A server Dacre cannot
+// reach is the provider's failure instead, so that scan still fails and keeps the last inventory.
+const isUnlistableLocation = (cause: unknown) =>
+  !OpenCodeRuntime.isOpenCodeRuntimeError(cause) &&
+  OpenCode2Server.httpFailureOf(cause)?.reason._tag !== "TransportError";
+
 // Hot reads use the last successful probe; session opens await it to select the correct protocol.
 function selectOpenCodeRuntimeAdapter(input: {
   readonly probe: OpenCodeRuntimeProbe;
@@ -428,6 +434,8 @@ export const OpenCodeDriver: ProviderDriver<
     const skillUpdates = new Map<string, number>();
     // Locations Dacre has listed, by the cwd the registry asked for.
     const listed = new Map<string, string>();
+    // Cwds whose last listing failed, so each failure is reported once rather than every refresh.
+    const failedListings = new Set<string>();
     const driverScope = yield* Effect.scope;
     // A configured server keeps one connection, so a dropped event stream is resubscribed on read.
     let following:
@@ -869,6 +877,20 @@ export const OpenCodeDriver: ProviderDriver<
                         Effect.timeout(
                           2 * resolveProviderProbeTimeoutMs("opencode", 10_000, processEnv),
                         ),
+                        Effect.tap(() => Effect.sync(() => failedListings.delete(cwd))),
+                        // A location OpenCode cannot list, such as a deleted folder, lists nothing.
+                        Effect.catchIf(isUnlistableLocation, (cause) =>
+                          Effect.suspend(() => {
+                            const reported = failedListings.has(cwd);
+                            failedListings.add(cwd);
+                            return reported
+                              ? Effect.void
+                              : Effect.logWarning(
+                                  `OpenCode could not list commands and skills for '${cwd}', so it shows none until its next scan.`,
+                                  cause,
+                                );
+                          }).pipe(Effect.as(undefined)),
+                        ),
                         Effect.mapError(
                           (cause) =>
                             new ProviderDriverError({
@@ -882,15 +904,21 @@ export const OpenCodeDriver: ProviderDriver<
                     ],
                     { concurrency: "unbounded" },
                   ).pipe(
-                    Effect.map(([machineSnapshot, cwdModels, { skills, commands }]) => ({
-                      ...machineSnapshot,
-                      ...workspaceModelsFor(machineSnapshot.models, cwdModels),
-                      skills: openCode2SkillsToServerProviderSkills(skills),
-                      slashCommands: openCode2CommandsToServerProviderSlashCommands(commands),
-                      // A finished scan lists at least the built-ins. None means it
-                      // timed out, so the registry decides from the provider's health.
-                      slashCommandsPending: commands.length > 0 ? false : undefined,
-                    })),
+                    Effect.map(([machineSnapshot, cwdModels, workspace]) => {
+                      const { skills, commands } = workspace ?? { skills: [], commands: [] };
+                      return {
+                        ...machineSnapshot,
+                        // Pending models would rescan a location OpenCode cannot list on every refresh.
+                        ...(workspace === undefined && Option.isNone(cwdModels)
+                          ? {}
+                          : workspaceModelsFor(machineSnapshot.models, cwdModels)),
+                        skills: openCode2SkillsToServerProviderSkills(skills),
+                        slashCommands: openCode2CommandsToServerProviderSlashCommands(commands),
+                        // A finished scan lists at least the built-ins. None means it timed
+                        // out or failed, so the registry decides from the provider's health.
+                        slashCommandsPending: commands.length > 0 ? false : undefined,
+                      };
+                    }),
                   ),
                   v1: Effect.all([
                     snapshot.getSnapshot,

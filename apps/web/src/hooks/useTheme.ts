@@ -578,7 +578,8 @@ export function setTheme(next: Theme): boolean {
   return setThemeSelection(next);
 }
 
-function setThemeSelection(next: Theme, halves?: ThemeHalves): boolean {
+/** Sets the theme with its light and dark mix, such as one read with `readThemeHalvesRaw`. */
+export function setThemeSelection(next: Theme, halves?: ThemeHalves): boolean {
   if (typeof window === "undefined") return false;
   try {
     // Save the current mode first; inferring it from the new theme can switch dark to light.

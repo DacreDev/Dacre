@@ -1,10 +1,4 @@
-import {
-  ArrowLeftIcon,
-  ChartNoAxesColumnIcon,
-  HouseIcon,
-  SettingsIcon,
-  WorkflowIcon,
-} from "lucide-react";
+import { ArrowLeftIcon, ChartNoAxesColumnIcon, SettingsIcon, WorkflowIcon } from "lucide-react";
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -219,10 +213,6 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     closeMobileSidebar();
     void navigate({ to: "/settings", search: { pane: undefined } });
   };
-  const handleHomeClick = () => {
-    closeMobileSidebar();
-    void navigate({ to: "/home" });
-  };
 
   const handleUsageClick = () => {
     if (isMobile) {
@@ -249,51 +239,49 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             </SidebarMenuButton>
           </SidebarMenuItem>
         ) : (
-          <SidebarMenuItem className="shrink-0">
-            <div className="flex gap-1">
-              <SidebarUtilityItem
-                icon={<SettingsIcon className="size-4" />}
-                label={gt("Settings")}
-                onClick={handleSettingsClick}
-              />
-              <SidebarUtilityItem
-                icon={<HouseIcon className="size-4" />}
-                label={gt("Home")}
-                onClick={handleHomeClick}
-              />
-              {pullRequestsSupported ? (
+          <>
+            <SidebarMenuItem className="min-w-0 flex-1">
+              <SidebarMenuButton size="control" onClick={handleSettingsClick}>
+                <SettingsIcon />
+                <span>{gt("Settings")}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem className="shrink-0">
+              <div className="flex gap-1">
+                {pullRequestsSupported ? (
+                  <SidebarUtilityItem
+                    icon={<PullRequestGlyph.pullRequest className="size-4" />}
+                    label={gt("Pull requests")}
+                    onClick={handlePullRequestsClick}
+                    onPointerDown={(event) =>
+                      beginLayoutContentDrag(event, { kind: "pull-requests" })
+                    }
+                  />
+                ) : null}
+                {issuesSupported ? (
+                  <SidebarUtilityItem
+                    icon={<IssueGlyph.issue className="size-4" />}
+                    label={gt("Issues", { $context: "sidebar link to the list of issues" })}
+                    onClick={handleIssuesClick}
+                    onPointerDown={(event) => beginLayoutContentDrag(event, { kind: "issues" })}
+                  />
+                ) : null}
+                {workflowsReachable ? (
+                  <SidebarUtilityItem
+                    icon={<WorkflowIcon className="size-4" />}
+                    label={gt("Workflows")}
+                    onClick={handleWorkflowsClick}
+                    onPointerDown={(event) => beginLayoutContentDrag(event, { kind: "workflows" })}
+                  />
+                ) : null}
                 <SidebarUtilityItem
-                  icon={<PullRequestGlyph.pullRequest className="size-4" />}
-                  label={gt("Pull requests")}
-                  onClick={handlePullRequestsClick}
-                  onPointerDown={(event) =>
-                    beginLayoutContentDrag(event, { kind: "pull-requests" })
-                  }
+                  icon={<ChartNoAxesColumnIcon className="size-4" />}
+                  label={gt("Usage")}
+                  onClick={handleUsageClick}
                 />
-              ) : null}
-              {issuesSupported ? (
-                <SidebarUtilityItem
-                  icon={<IssueGlyph.issue className="size-4" />}
-                  label={gt("Issues", { $context: "sidebar link to the list of issues" })}
-                  onClick={handleIssuesClick}
-                  onPointerDown={(event) => beginLayoutContentDrag(event, { kind: "issues" })}
-                />
-              ) : null}
-              {workflowsReachable ? (
-                <SidebarUtilityItem
-                  icon={<WorkflowIcon className="size-4" />}
-                  label={gt("Workflows")}
-                  onClick={handleWorkflowsClick}
-                  onPointerDown={(event) => beginLayoutContentDrag(event, { kind: "workflows" })}
-                />
-              ) : null}
-              <SidebarUtilityItem
-                icon={<ChartNoAxesColumnIcon className="size-4" />}
-                label={gt("Usage")}
-                onClick={handleUsageClick}
-              />
-            </div>
-          </SidebarMenuItem>
+              </div>
+            </SidebarMenuItem>
+          </>
         )}
         <SidebarThreadUndoNotice />
         <SidebarUpdatePill />
